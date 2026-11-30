@@ -1,0 +1,84 @@
+import pytest
+import tempfile
+import os
+from shared.database.db import DatabaseManager
+
+@pytest.fixture
+def temp_db():
+    fd, path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    db = DatabaseManager(path)
+    yield db
+    if os.path.exists(path):
+        os.remove(path)
+
+def test_db_wal_mode_and_migrations(temp_db):
+    with temp_db.get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode;")
+        mode = cur.fetchone()[0]
+        assert mode.lower() == "wal"
+
+        cur.execute("SELECT COUNT(*) FROM _migrations;")
+        migrations_count = cur.fetchone()[0]
+        assert migrations_count >= 3
+
+def test_session_and_events_persistence(temp_db):
+    session_id = "sess-db-test-001"
+    temp_db.save_session({
+        "session_id": session_id,
+        "host_id": "test-host",
+        "environment": "linux_wsl2",
+        "total_events": 0
+    })
+
+    sess = temp_db.get_session(session_id)
+    assert sess is not None
+    assert sess["session_id"] == session_id
+
+    events = [
+        {
+            "event_id": f"ev-{i}",
+            "session_id": session_id,
+            "sequence_number": i,
+            "timestamp_utc": "2026-11-30T12:00:00Z",
+            "timestamp_us": 1700000000000000 + i,
+            "monotonic_ns": 1000 * i,
+            "pid": 100,
+            "tid": 100,
+            "environment": "linux_wsl2",
+            "host_id": "test-host",
+            "event_type": "FUNCTION_ENTER",
+            "payload": {"function": f"task_{i}", "file": "main.c", "line": 10}
+        }
+        for i in range(1, 6)
+    ]
+    temp_db.save_events_batch(events)
+
+    retrieved = temp_db.get_events_by_session(session_id)
+    assert len(retrieved) == 5
+    assert retrieved[0]["event_id"] == "ev-1"
+    assert retrieved[0]["payload"]["function"] == "task_1"
+
+def test_bounded_retention_purge(temp_db):
+    session_id = "sess-retention"
+    events = [
+        {
+            "event_id": f"ev-old-{i}",
+            "session_id": session_id,
+            "sequence_number": i,
+            "timestamp_utc": "2020-01-01T00:00:00Z", # Old date
+            "timestamp_us": 1000000 + i,
+            "monotonic_ns": 1000 * i,
+            "pid": 100,
+            "tid": 100,
+            "environment": "linux_wsl2",
+            "host_id": "test-host",
+            "event_type": "LOG",
+            "payload": {"message": f"Old log {i}"}
+        }
+        for i in range(10)
+    ]
+    temp_db.save_events_batch(events)
+    res = temp_db.purge_expired_data(retention_days=14, max_events=1000)
+    assert res["deleted_by_age"] == 10

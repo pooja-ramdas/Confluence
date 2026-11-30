@@ -1,0 +1,139 @@
+import pytest
+from fastapi.testclient import TestClient
+from shared.api.app import app
+from shared.api.config import settings
+
+client = TestClient(app)
+
+def test_health_and_readiness():
+    r1 = client.get("/health")
+    assert r1.status_code == 200
+    assert r1.json()["status"] == "healthy"
+
+    r2 = client.get("/ready")
+    assert r2.status_code == 200
+    assert r2.json()["status"] == "ready"
+
+def test_ingest_auth_enforcement():
+    event_payload = [{
+        "schema_version": "1.0.0",
+        "event_id": "test-ev-auth-1",
+        "session_id": "auth-session-1",
+        "sequence_number": 1,
+        "timestamp_us": 1700000000000000,
+        "monotonic_ns": 100000,
+        "pid": 500,
+        "tid": 500,
+        "event_type": "LOG",
+        "payload": {"message": "Test auth"}
+    }]
+
+    # 1. Unauthenticated request should fail with 401
+    res_unauth = client.post("/api/v1/traces/ingest", json=event_payload)
+    assert res_unauth.status_code == 401
+
+    # 2. Authenticated request with Bearer token should succeed
+    headers = {"Authorization": f"Bearer {settings.api_auth_token}"}
+    res_auth = client.post("/api/v1/traces/ingest", json=event_payload, headers=headers)
+    assert res_auth.status_code == 200
+    assert res_auth.json()["status"] == "success"
+    assert res_auth.json()["ingested_count"] == 1
+
+def test_trace_retrieval_and_rca_workflow():
+    session_id = "workflow-session-101"
+    headers = {"X-API-Key": settings.api_auth_token}
+
+    events = [
+        {
+            "schema_version": "1.0.0",
+            "event_id": "wf-ev-1",
+            "session_id": session_id,
+            "sequence_number": 1,
+            "timestamp_utc": "2026-11-30T12:00:00Z",
+            "timestamp_us": 1700000000000000,
+            "monotonic_ns": 1000,
+            "pid": 1000,
+            "tid": 1000,
+            "event_type": "FUNCTION_ENTER",
+            "payload": {"function": "root_worker", "file": "worker.c", "line": 10, "call_depth": 0}
+        },
+        {
+            "schema_version": "1.0.0",
+            "event_id": "wf-ev-2",
+            "session_id": session_id,
+            "sequence_number": 2,
+            "timestamp_utc": "2026-11-30T12:00:01Z",
+            "timestamp_us": 1700000001000000,
+            "monotonic_ns": 2000,
+            "pid": 1000,
+            "tid": 1000,
+            "event_type": "MEMORY_ALLOC",
+            "payload": {"pointer": "0x12345678", "size": 1024, "file": "worker.c", "line": 15}
+        },
+        {
+            "schema_version": "1.0.0",
+            "event_id": "wf-ev-3",
+            "session_id": session_id,
+            "sequence_number": 3,
+            "timestamp_utc": "2026-11-30T12:00:02Z",
+            "timestamp_us": 1700000002000000,
+            "monotonic_ns": 3000,
+            "pid": 1000,
+            "tid": 1000,
+            "event_type": "MEMORY_LEAK",
+            "payload": {"pointer": "0x12345678", "size": 1024, "file": "worker.c", "line": 15, "error_code": 2001}
+        },
+        {
+            "schema_version": "1.0.0",
+            "event_id": "wf-ev-4",
+            "session_id": session_id,
+            "sequence_number": 4,
+            "timestamp_utc": "2026-11-30T12:00:03Z",
+            "timestamp_us": 1700000003000000,
+            "monotonic_ns": 4000,
+            "pid": 1000,
+            "tid": 1000,
+            "event_type": "FUNCTION_EXIT",
+            "payload": {"function": "root_worker", "duration_us": 3000000}
+        }
+    ]
+
+    # Ingest
+    ingest_res = client.post("/api/v1/traces/ingest", json=events, headers=headers)
+    assert ingest_res.status_code == 200
+
+    # List sessions
+    sessions_res = client.get("/api/v1/traces/sessions")
+    assert sessions_res.status_code == 200
+    assert any(s["session_id"] == session_id for s in sessions_res.json())
+
+    # Get events
+    events_res = client.get(f"/api/v1/traces/sessions/{session_id}/events")
+    assert events_res.status_code == 200
+    assert len(events_res.json()) == 4
+
+    # Call tree
+    tree_res = client.get(f"/api/v1/traces/sessions/{session_id}/call-tree")
+    assert tree_res.status_code == 200
+    trees = tree_res.json()
+    assert len(trees) == 1
+    assert trees[0]["function"] == "root_worker"
+
+    # Memory stats
+    mem_res = client.get(f"/api/v1/traces/sessions/{session_id}/memory-stats")
+    assert mem_res.status_code == 200
+    assert mem_res.json()["unmatched_leak_count"] >= 1
+
+    # Analyze RCA
+    rca_res = client.post(f"/api/v1/rca/analyze?session_id={session_id}&force_offline=true")
+    assert rca_res.status_code == 200
+    rca_data = rca_res.json()
+    assert rca_data["severity"] in ("HIGH", "CRITICAL")
+    assert "wf-ev-3" in rca_data["supporting_event_ids"]
+
+    # Consolidated report
+    report_res = client.get(f"/api/v1/reports/{session_id}")
+    assert report_res.status_code == 200
+    rep = report_res.json()
+    assert rep["event_count"] == 4
+    assert rep["rca_investigation"]["investigation_id"] == rca_data["investigation_id"]
