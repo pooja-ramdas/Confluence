@@ -1,0 +1,149 @@
+import pytest
+import uuid
+from fastapi.testclient import TestClient
+from shared.api.app import app
+from shared.api.config import settings
+
+client = TestClient(app)
+AUTH = {"Authorization": f"Bearer {settings.api_auth_token}"}
+
+def test_v2_sessions_registration_and_listing():
+    sid = f"v2-sess-{uuid.uuid4()}"
+    reg_data = {
+        "session_id": sid,
+        "host_id": "test-box",
+        "environment": "linux_wsl2",
+        "source_scope": "LIVE",
+        "pid": 1234,
+        "interface": "eth0",
+        "config": {"interval": 1.0}
+    }
+    resp = client.post("/api/v2/sessions/register", json=reg_data, headers=AUTH)
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "registered"
+
+    list_resp = client.get("/api/v2/sessions")
+    assert list_resp.status_code == 200
+    sessions = list_resp.json()
+    assert any(s["session_id"] == sid for s in sessions)
+
+def test_v2_metrics_ingest_and_timeseries():
+    sid = f"v2-metric-{uuid.uuid4()}"
+    samples = [
+        {
+            "schema_version": "2.0.0",
+            "session_id": sid,
+            "timestamp_utc": "2026-11-30T22:00:00Z",
+            "metric_name": "system.cpu.utilization_pct",
+            "value": 25.5,
+            "unit": "percent",
+            "source_scope": "LIVE",
+            "metric_category": "SYSTEM",
+            "environment": "linux_wsl2",
+            "host_id": "test-box",
+            "labels": {}
+        },
+        {
+            "schema_version": "2.0.0",
+            "session_id": sid,
+            "timestamp_utc": "2026-11-30T22:00:01Z",
+            "metric_name": "system.cpu.utilization_pct",
+            "value": 98.0,  # will trigger threshold breach
+            "unit": "percent",
+            "source_scope": "LIVE",
+            "metric_category": "SYSTEM",
+            "environment": "linux_wsl2",
+            "host_id": "test-box",
+            "labels": {}
+        }
+    ]
+    ingest_resp = client.post("/api/v2/metrics/ingest", json=samples, headers=AUTH)
+    assert ingest_resp.status_code == 200
+    assert ingest_resp.json()["ingested_count"] == 2
+    assert ingest_resp.json()["anomalies_detected"] >= 1
+
+    # Timeseries retrieval
+    ts_resp = client.get(f"/api/v2/sessions/{sid}/timeseries")
+    assert ts_resp.status_code == 200
+    data = ts_resp.json()
+    assert data["count"] == 2
+
+    # Snapshot retrieval
+    snap_resp = client.get(f"/api/v2/sessions/{sid}/snapshot")
+    assert snap_resp.status_code == 200
+    assert "system.cpu.utilization_pct" in snap_resp.json()
+
+def test_v2_anomalies_and_network_rca():
+    sid = f"v2-anom-{uuid.uuid4()}"
+    hid = f"test-box-rca-{uuid.uuid4()}"
+    samples = [
+        {
+            "schema_version": "2.0.0",
+            "session_id": sid,
+            "timestamp_utc": "2026-11-30T22:00:01Z",
+            "metric_name": "system.cpu.utilization_pct",
+            "value": 99.0,
+            "unit": "percent",
+            "source_scope": "LIVE",
+            "metric_category": "SYSTEM",
+            "environment": "linux_wsl2",
+            "host_id": hid,
+            "labels": {}
+        }
+    ]
+    res = client.post("/api/v2/metrics/ingest", json=samples, headers=AUTH)
+    assert res.json()["anomalies_detected"] >= 1
+
+    anom_resp = client.get(f"/api/v2/anomalies?session_id={sid}")
+    assert anom_resp.status_code == 200
+    anomalies = anom_resp.json()["anomalies"]
+    assert len(anomalies) >= 1
+
+    # Network RCA
+    rca_resp = client.get(f"/api/v2/rca/network/{sid}")
+    assert rca_resp.status_code == 200
+    rca = rca_resp.json()
+    assert rca["severity"] in ("HIGH", "CRITICAL")
+    assert len(rca["recommended_remediations"]) > 0
+
+def test_v2_reports_html_and_pdf():
+    sid = f"v2-rep-{uuid.uuid4()}"
+    samples = [
+        {
+            "schema_version": "2.0.0",
+            "session_id": sid,
+            "timestamp_utc": "2026-11-30T22:00:01Z",
+            "metric_name": "system.cpu.utilization_pct",
+            "value": 80.0,
+            "unit": "percent",
+            "source_scope": "LIVE",
+            "metric_category": "SYSTEM",
+            "environment": "linux_wsl2",
+            "host_id": "test-box",
+            "labels": {}
+        }
+    ]
+    client.post("/api/v2/metrics/ingest", json=samples, headers=AUTH)
+
+    html_resp = client.get(f"/api/v2/reports/{sid}/html")
+    assert html_resp.status_code == 200
+    assert "text/html" in html_resp.headers["content-type"]
+    assert "Confluence Telemetry Report" in html_resp.text
+
+    pdf_resp = client.get(f"/api/v2/reports/{sid}/pdf")
+    assert pdf_resp.status_code == 200
+    assert "application/pdf" in pdf_resp.headers["content-type"]
+    assert len(pdf_resp.content) > 1000
+
+def test_v2_replay_control_lifecycle():
+    start_resp = client.post("/api/v2/replay/start?scenario=bgp_clear&speed=50.0", headers=AUTH)
+    assert start_resp.status_code == 200
+    sid = start_resp.json()["session_id"]
+
+    pause_resp = client.post(f"/api/v2/replay/{sid}/pause", headers=AUTH)
+    assert pause_resp.status_code == 200
+    assert pause_resp.json()["status"] == "paused"
+
+    resume_resp = client.post(f"/api/v2/replay/{sid}/resume", headers=AUTH)
+    assert resume_resp.status_code == 200
+    assert resume_resp.json()["status"] == "resumed"

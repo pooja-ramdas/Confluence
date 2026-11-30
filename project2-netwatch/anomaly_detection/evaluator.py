@@ -8,7 +8,10 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 from pathlib import Path
 
-from ..datasets.cisco_parser import CiscoGroundTruthEvent, parse_ground_truth_file
+try:
+    from datasets.cisco_parser import CiscoGroundTruthEvent, parse_ground_truth_file
+except ImportError:
+    from ..datasets.cisco_parser import CiscoGroundTruthEvent, parse_ground_truth_file
 
 class AnomalyEvaluator:
     def __init__(self, ground_truth_events: List[CiscoGroundTruthEvent]):

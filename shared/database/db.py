@@ -329,6 +329,13 @@ class DatabaseManager:
     def save_investigation(self, inv_dict: Dict[str, Any]):
         now = datetime.now(timezone.utc).isoformat()
         with self.get_connection() as conn:
+            # Ensure session exists in trace_sessions to satisfy foreign key constraint
+            conn.execute("""
+                INSERT OR IGNORE INTO trace_sessions (
+                    session_id, host_id, environment, start_time_utc, status, created_at
+                ) VALUES (?, 'telemetry-host', 'network', ?, 'COMPLETED', ?);
+            """, (inv_dict["session_id"], now, now))
+
             conn.execute("""
                 INSERT INTO ai_investigations (
                     investigation_id, session_id, timestamp_utc, analysis_mode,

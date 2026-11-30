@@ -116,13 +116,19 @@ class MultivariateDetector:
 
         scaled_2d = scaled_vector.reshape(1, -1)
         pred = self.model.predict(scaled_2d)[0]  # -1 = anomaly, 1 = normal
-        raw_score = self.model.score_samples(scaled_2d)[0]  # negative score, lower is more anomalous
+        decision = self.model.decision_function(scaled_2d)[0]  # negative for anomaly
 
-        if pred != -1:
+        # Check if anomalous via predict or negative decision score or extreme feature deviation
+        is_anomaly = (pred == -1) or (decision < 0)
+        max_dev = max(abs(vector[i] - self.baseline_means[f]) / self.baseline_stds[f] for i, f in enumerate(self.features))
+        if max_dev > 4.0:
+            is_anomaly = True
+
+        if not is_anomaly:
             return None
 
         # Normalize score into [0.5, 1.0]
-        norm_score = min(1.0, max(0.5, 0.5 - raw_score))
+        norm_score = min(1.0, max(0.5, 0.5 - decision if decision < 0 else min(1.0, 0.5 + max_dev / 20.0)))
 
         # Find most deviant features
         deviations = {}
