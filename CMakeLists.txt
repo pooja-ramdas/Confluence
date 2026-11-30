@@ -32,6 +32,9 @@ endif()
 
 # Core native projects
 add_subdirectory(project1-calltrace)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/project2-netwatch/collector/CMakeLists.txt")
+    add_subdirectory(project2-netwatch/collector)
+endif()
 
 # Demo applications
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/demo/sample_c_app/CMakeLists.txt")

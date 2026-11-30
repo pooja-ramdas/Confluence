@@ -57,6 +57,13 @@ dist/
 traces/*.jsonl
 scratch/
 
+# Datasets & heavy raw archives
+project2-netwatch/datasets/raw/
+*.csv
+*.csv.gz
+*.zip
+*.tar.gz
+
 # IDE & OS
 .vscode/
 .idea/
