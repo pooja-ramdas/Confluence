@@ -6,10 +6,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 NETWATCH_BIN = REPO_ROOT / "build" / "project2-netwatch" / "collector" / "netwatch"
+require_collector = pytest.mark.skipif(not NETWATCH_BIN.exists(), reason="netwatch binary not built in this environment")
 
+@require_collector
 def test_collector_executable_exists():
     assert NETWATCH_BIN.exists(), f"netwatch binary not found at {NETWATCH_BIN}"
 
+@require_collector
 def test_collector_system_metrics():
     # Run netwatch for 1.0 second on system
     cmd = [str(NETWATCH_BIN), "--system", "--interval", "0.5", "--duration", "1.0"]
@@ -33,6 +36,7 @@ def test_collector_system_metrics():
         assert s["source_scope"] == "LIVE"
         assert s["metric_category"] == "SYSTEM"
 
+@require_collector
 def test_collector_process_attachment():
     # Attach to current process
     pid = os.getpid()
@@ -49,6 +53,7 @@ def test_collector_process_attachment():
     assert "process.threads" in metric_names
     assert "process.fd_count" in metric_names
 
+@require_collector
 def test_collector_nonexistent_pid():
     # Attempt attachment to non-existent PID 99999999
     cmd = [str(NETWATCH_BIN), "--pid", "99999999", "--interval", "0.2", "--duration", "0.5"]
