@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_name": "Cisco Streaming Telemetry Anomaly Dataset",
+  "source_repository": "https://github.com/cisco-ie/telemetry",
+  "commit_sha": "476974db933f789d311029da9fef4c09dbe914eb",
+  "license": "Community Data License Agreement - Permissive 1.0 (CDLA-Permissive-1.0)",
+  "citation": "Putina, Andrian and Rossi, Dario and Bifet, Albert and Barth, Steven and Pletcher, Drew and Precup, Cristina and Nivaggioli, Patrice. 'Telemetry-based stream-learning of BGP anomalies', ACM SIGCOMM Big-DAMA'18, Aug. 2018",
+  "scenarios": [
+    {
+      "id": 0,
+      "traffic_load": "0 Gbps",
+      "anomalies_count": 0,
+      "duration": "1h",
+      "description": "Baseline (no anomalies)",
+      "files": ["baseline_header.txt", "baseline_no_anomaly.csv.gz"]
+    },
+    {
+      "id": 2,
+      "traffic_load": "1 Tbps",
+      "anomalies_count": 11,
+      "duration": "1h",
+      "description": "BGP Clear event series with documented ground truth",
+      "files": ["bgpclear_ground_truth.txt", "bgpclear.csv.zip"]
+    },
+    {
+      "id": 4,
+      "traffic_load": "1 Tbps",
+      "anomalies_count": 5,
+      "duration": "0.72h",
+      "description": "Port Flap events (transceiver pull, admin shutdown, link state changes)",
+      "files": ["portflap_header.txt", "portflap_casedata.txt", "portflaptypes.csv.gz"]
+    }
+  ],
+  "checksums": {
+    "bgpclear_ground_truth.txt": "6d3c3d3d82edb9e97f4030b244695eedbf91e112b02269fa779cc5b8b9243b49",
+    "baseline_header.txt": "4d0a488c4a1be40c771537737a8f76f3c1ac70914faabfd5362c52ccac69cb40",
+    "portflap_casedata.txt": "a7620a5565d3a32b3e6a7707bc163b64884c31fe32cda225bf4c6de47f280593"
+  },
+  "provenance": {
+    "data_origin": "Cisco Innovation Edge real testbed topology (Spines & Leafs)",
+    "labeling_method": "Deterministic testbed fault injection with exact epoch timestamps",
+    "confluence_source_scope": "CISCO_REPLAY"
+  }
+}
