@@ -2,7 +2,7 @@
 Deterministic detection and offline Rule-Based Root Cause Analysis (RCA) engine.
 """
 
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 from datetime import datetime, timezone
 import uuid
 from shared.schemas.trace import TraceEvent
@@ -202,4 +202,107 @@ class DeterministicAnalyzer:
             ],
             recommended_remediations=remediations,
             uncertainty_and_limitations="Deterministic offline analysis is based on programmatic rule evaluation without LLM reasoning. Uninstrumented external libraries are not covered."
+        )
+
+    @staticmethod
+    def analyze_network_investigation(
+        session_id: str,
+        anomalies: List[Dict[str, Any]],
+        metrics_summary: Optional[Dict[str, Any]] = None
+    ) -> AIInvestigation:
+        """
+        Produces an evidence-grounded AI Root Cause Investigation for network & telemetry anomalies.
+        Includes affected metrics, magnitude, plausible causes, supporting IDs, and remediation guidance.
+        """
+        if not anomalies:
+            return AIInvestigation(
+                investigation_id=str(uuid.uuid4()),
+                session_id=session_id,
+                timestamp_utc=datetime.now(timezone.utc).isoformat(),
+                analysis_mode="rule_based_offline",
+                model_name="deterministic_network_engine_v1",
+                incident_summary="Network telemetry analysis completed. No threshold breaches, interface flaps, or statistical anomalies detected.",
+                severity="LOW",
+                suspected_root_causes=["Normal operational baseline maintained across all interfaces and nodes."],
+                supporting_event_ids=[],
+                evidence_items=[],
+                affected_functions=[],
+                alternative_explanations=["Telemetry streaming active without detectable packet degradation or link flap events."],
+                recommended_remediations=["Maintain existing link capacity monitoring and routine counter sampling."],
+                uncertainty_and_limitations="Monitoring covers streaming interface and host counters. Out-of-band management interfaces not reporting telemetry are excluded."
+            )
+
+        severity_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
+        max_sev = "LOW"
+        evidence_items: List[RCAEvidence] = []
+        root_causes: List[str] = []
+        affected_metrics: List[str] = []
+        supporting_ids: List[str] = []
+        remediations: List[str] = []
+
+        for a in anomalies:
+            sev = a.get("severity", "MEDIUM")
+            if severity_rank.get(sev, 1) > severity_rank.get(max_sev, 1):
+                max_sev = sev
+
+            m_name = a.get("metric_name", "network_metric")
+            affected_metrics.append(m_name)
+            a_id = a.get("anomaly_id", str(uuid.uuid4()))
+            supporting_ids.append(a_id)
+
+            obs = a.get("observed_value")
+            exp = a.get("expected_value")
+            desc = a.get("description", "Metric anomaly detected")
+            root_causes.append(desc)
+
+            evidence_items.append(RCAEvidence(
+                event_id=a_id,
+                event_type=a.get("anomaly_type", "TELEMETRY_ANOMALY"),
+                description=f"{desc} (observed: {obs}, expected: {exp})",
+                timestamp_utc=a.get("timestamp_utc", datetime.now(timezone.utc).isoformat()),
+                verified=True
+            ))
+
+            # Deduce actionable remediations based on metric category
+            if "carrier" in m_name or "flap" in desc.lower():
+                remediations.append("Inspect physical transceiver / fiber connection on flapping interface; verify optical power levels and SFP seating.")
+                remediations.append("Check interface error counters, CRC counts, and peer switch port logs for link dampening triggers.")
+            elif "drop" in m_name or "errors" in m_name:
+                remediations.append("Investigate queue congestion, buffer oversubscription, or ingress policing parameters on affected interface.")
+            elif "cpu" in m_name:
+                remediations.append("Analyze CPU core consumption, control plane route convergence tasks, and high-rate packet punt queues.")
+            elif "bgp" in m_name or "clear" in desc.lower():
+                remediations.append("Verify BGP neighbor state, hold-timer expirations, keepalive drops, and TCP port 179 reachability.")
+
+        if not remediations:
+            remediations.append("Audit router telemetry streams, verify interface counters, and review hardware error tables.")
+
+        unique_metrics = list(set(affected_metrics))
+        unique_causes = list(set(root_causes))
+        unique_remediations = list(set(remediations))
+
+        summary = (
+            f"Detected {len(anomalies)} telemetry anomaly incident(s) across {len(unique_metrics)} metrics "
+            f"({', '.join(unique_metrics[:4])}{'...' if len(unique_metrics) > 4 else ''}). "
+            f"Maximum severity: {max_sev}."
+        )
+
+        return AIInvestigation(
+            investigation_id=str(uuid.uuid4()),
+            session_id=session_id,
+            timestamp_utc=datetime.now(timezone.utc).isoformat(),
+            analysis_mode="rule_based_offline",
+            model_name="deterministic_network_engine_v1",
+            incident_summary=summary,
+            severity=max_sev,
+            suspected_root_causes=unique_causes[:5],
+            supporting_event_ids=supporting_ids[:20],
+            evidence_items=evidence_items[:20],
+            affected_functions=unique_metrics[:10],
+            alternative_explanations=[
+                "External bursty cross-traffic on shared transit links causing transient packet queue drops",
+                "Periodic background routing protocol convergence or scheduled topology maintenance flap"
+            ],
+            recommended_remediations=unique_remediations[:5],
+            uncertainty_and_limitations="Deterministic telemetry RCA is grounded in collected /proc and streaming metrics counters. Network devices without active telemetry agents or unmonitored optical layer components cannot be conclusively verified."
         )

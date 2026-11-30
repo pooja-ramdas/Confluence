@@ -135,6 +135,37 @@ MIGRATIONS = [
         provenance TEXT NOT NULL,
         created_at TEXT NOT NULL
     );
+    """,
+
+    # Migration 4: NetWatch Sessions, Metric Categorization, and Enhanced Anomalies
+    """
+    CREATE TABLE IF NOT EXISTS netwatch_sessions (
+        session_id TEXT PRIMARY KEY,
+        host_id TEXT NOT NULL,
+        environment TEXT NOT NULL,
+        source_scope TEXT NOT NULL,
+        pid INTEGER,
+        interface TEXT,
+        start_time_utc TEXT NOT NULL,
+        end_time_utc TEXT,
+        status TEXT DEFAULT 'ACTIVE',
+        config_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_nw_sessions_scope ON netwatch_sessions(source_scope, created_at);
+
+    ALTER TABLE metric_samples ADD COLUMN source_scope TEXT DEFAULT 'LIVE';
+    ALTER TABLE metric_samples ADD COLUMN metric_category TEXT DEFAULT 'SYSTEM';
+    CREATE INDEX IF NOT EXISTS idx_metrics_session_ts ON metric_samples(session_id, timestamp_utc);
+
+    ALTER TABLE anomalies ADD COLUMN metric_name TEXT;
+    ALTER TABLE anomalies ADD COLUMN source_scope TEXT DEFAULT 'LIVE';
+    ALTER TABLE anomalies ADD COLUMN observed_value REAL;
+    ALTER TABLE anomalies ADD COLUMN expected_value REAL;
+    ALTER TABLE anomalies ADD COLUMN detection_method TEXT DEFAULT 'THRESHOLD';
+    ALTER TABLE anomalies ADD COLUMN supporting_samples_json TEXT DEFAULT '[]';
+    ALTER TABLE anomalies ADD COLUMN labels_json TEXT DEFAULT '{}';
+    CREATE INDEX IF NOT EXISTS idx_anomalies_sev_ts ON anomalies(session_id, severity, timestamp_utc);
     """
 ]
 
@@ -399,3 +430,216 @@ class DatabaseManager:
             "deleted_by_age": deleted_by_age,
             "deleted_by_capacity": deleted_by_cap
         }
+
+    # ── NetWatch Collector Sessions & Metrics ──────────────────────────────
+
+    def register_netwatch_session(self, session_data: Dict[str, Any]) -> str:
+        now = datetime.now(timezone.utc).isoformat()
+        session_id = session_data.get("session_id") or f"nw-{int(datetime.now(timezone.utc).timestamp())}"
+        with self.get_connection() as conn:
+            conn.execute("""
+                INSERT INTO netwatch_sessions (
+                    session_id, host_id, environment, source_scope, pid, interface,
+                    start_time_utc, end_time_utc, status, config_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    end_time_utc=excluded.end_time_utc,
+                    status=excluded.status;
+            """, (
+                session_id,
+                session_data.get("host_id", "localhost"),
+                session_data.get("environment", "linux_wsl2"),
+                session_data.get("source_scope", "LIVE"),
+                session_data.get("pid"),
+                session_data.get("interface"),
+                session_data.get("start_time_utc", now),
+                session_data.get("end_time_utc"),
+                session_data.get("status", "ACTIVE"),
+                json.dumps(session_data.get("config", {})),
+                now
+            ))
+            conn.commit()
+        return session_id
+
+    def list_netwatch_sessions(self, source_scope: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            if source_scope:
+                cur.execute("SELECT * FROM netwatch_sessions WHERE source_scope = ? ORDER BY created_at DESC LIMIT ?", (source_scope, limit))
+            else:
+                cur.execute("SELECT * FROM netwatch_sessions ORDER BY created_at DESC LIMIT ?", (limit,))
+            rows = cur.fetchall()
+            results = []
+            for r in rows:
+                d = dict(r)
+                d["config"] = json.loads(d["config_json"])
+                results.append(d)
+            return results
+
+    def save_metric_samples_batch(self, samples: List[Dict[str, Any]]) -> int:
+        if not samples:
+            return 0
+        now = datetime.now(timezone.utc).isoformat()
+        records = []
+        for s in samples:
+            records.append((
+                s.get("sample_id"),
+                s.get("session_id"),
+                s.get("timestamp_utc", now),
+                s.get("metric_name"),
+                float(s.get("value", 0.0)),
+                s.get("unit", ""),
+                s.get("source_scope", "LIVE"),
+                s.get("metric_category", "SYSTEM"),
+                s.get("environment", "linux_wsl2"),
+                s.get("host_id", "localhost"),
+                json.dumps(s.get("labels", {})),
+                now
+            ))
+        with self.get_connection() as conn:
+            conn.executemany("""
+                INSERT OR IGNORE INTO metric_samples (
+                    sample_id, session_id, timestamp_utc, metric_name, value, unit,
+                    source_scope, metric_category, environment, host_id, labels_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, records)
+            conn.commit()
+        return len(records)
+
+    def get_metric_samples(
+        self,
+        session_id: Optional[str] = None,
+        metric_name: Optional[str] = None,
+        source_scope: Optional[str] = None,
+        limit: int = 500,
+        offset: int = 0,
+        downsample_step: int = 1
+    ) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM metric_samples WHERE 1=1"
+        params: List[Any] = []
+        if session_id:
+            query += " AND session_id = ?"
+            params.append(session_id)
+        if metric_name:
+            query += " AND metric_name = ?"
+            params.append(metric_name)
+        if source_scope:
+            query += " AND source_scope = ?"
+            params.append(source_scope)
+        query += " ORDER BY timestamp_utc ASC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            rows = cur.fetchall()
+            results = []
+            for i, r in enumerate(rows):
+                if downsample_step > 1 and (i % downsample_step != 0):
+                    continue
+                d = dict(r)
+                d["labels"] = json.loads(d["labels_json"])
+                results.append(d)
+            return results
+
+    def get_latest_metrics_snapshot(self, session_id: str) -> Dict[str, Any]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT m.* FROM metric_samples m
+                INNER JOIN (
+                    SELECT metric_name, MAX(timestamp_utc) as max_ts
+                    FROM metric_samples
+                    WHERE session_id = ?
+                    GROUP BY metric_name
+                ) latest ON m.metric_name = latest.metric_name AND m.timestamp_utc = latest.max_ts
+                WHERE m.session_id = ?;
+            """, (session_id, session_id))
+            rows = cur.fetchall()
+            snapshot = {}
+            for r in rows:
+                d = dict(r)
+                d["labels"] = json.loads(d["labels_json"])
+                snapshot[d["metric_name"]] = d
+            return snapshot
+
+    def save_anomaly_events(self, anomalies: List[Dict[str, Any]]) -> int:
+        if not anomalies:
+            return 0
+        now = datetime.now(timezone.utc).isoformat()
+        records = []
+        for a in anomalies:
+            records.append((
+                a.get("anomaly_id"),
+                a.get("session_id", "session"),
+                a.get("timestamp_utc", now),
+                a.get("anomaly_type", "ANOMALY"),
+                a.get("metric_name"),
+                a.get("source_scope", "LIVE"),
+                a.get("observed_value"),
+                a.get("expected_value"),
+                a.get("detection_method", "THRESHOLD"),
+                a.get("severity", "MEDIUM"),
+                float(a.get("score", 0.5)),
+                a.get("description", ""),
+                json.dumps(a.get("supporting_event_ids", [])),
+                json.dumps(a.get("supporting_sample_ids", [])),
+                a.get("host_id", "localhost"),
+                a.get("environment", "linux_wsl2"),
+                json.dumps(a.get("labels", {})),
+                now
+            ))
+        with self.get_connection() as conn:
+            conn.executemany("""
+                INSERT OR IGNORE INTO anomalies (
+                    anomaly_id, session_id, timestamp_utc, anomaly_type, metric_name, source_scope,
+                    observed_value, expected_value, detection_method, severity, score, description,
+                    supporting_events_json, supporting_samples_json, host_id, environment, labels_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, records)
+            conn.commit()
+        return len(records)
+
+    def get_anomalies(
+        self,
+        session_id: Optional[str] = None,
+        severity: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM anomalies WHERE 1=1"
+        params: List[Any] = []
+        if session_id:
+            query += " AND session_id = ?"
+            params.append(session_id)
+        if severity:
+            query += " AND severity = ?"
+            params.append(severity)
+        query += " ORDER BY timestamp_utc DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            rows = cur.fetchall()
+            results = []
+            for r in rows:
+                d = dict(r)
+                d["supporting_events"] = json.loads(d.get("supporting_events_json") or "[]")
+                d["supporting_samples"] = json.loads(d.get("supporting_samples_json") or "[]")
+                d["labels"] = json.loads(d.get("labels_json") or "{}")
+                results.append(d)
+            return results
+
+    def get_anomaly_by_id(self, anomaly_id: str) -> Optional[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM anomalies WHERE anomaly_id = ?", (anomaly_id,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            d = dict(row)
+            d["supporting_events"] = json.loads(d.get("supporting_events_json") or "[]")
+            d["supporting_samples"] = json.loads(d.get("supporting_samples_json") or "[]")
+            d["labels"] = json.loads(d.get("labels_json") or "{}")
+            return d
