@@ -1,0 +1,6 @@
+add_executable(demo_app main.c)
+target_link_libraries(demo_app PRIVATE calltrace)
+if(UNIX)
+    target_link_libraries(demo_app PRIVATE pthread)
+endif()
+target_include_directories(demo_app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../project1-calltrace/include)
