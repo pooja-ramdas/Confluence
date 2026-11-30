@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: shared/Dockerfile
+    container_name: confluence-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_ENV=production
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - API_AUTH_TOKEN=confluence_dev_secret_token_12345
+      - DATABASE_URL=sqlite:////data/confluence.db
+      - DB_RETENTION_DAYS=14
+      - DB_MAX_EVENTS=500000
+      - LLM_PROVIDER=offline
+    volumes:
+      - confluence-data:/data
+      - ./traces:/app/traces
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()\""]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  confluence-data:
+    driver: local
