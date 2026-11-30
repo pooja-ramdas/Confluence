@@ -138,12 +138,18 @@ Evaluated on Cisco Scenario 2 (BGP Clear Ground Truth):
 - **False Positive Rate (FPR)**: 0.0%
 - **Mean Detection Latency**: 98.45 seconds
 
+### 5. GitHub Actions CI Status
+- **Workflow Run**: [#46532062467](https://github.com/pooja-ramdas/Confluence/actions/runs/46532062467) (commit `89ff8d0`)
+- **Status**: **ALL CHECKS PASSED (SUCCESS)**
+  - `CallTrace-C Native Build & CTest`: **Success** (8/8 native CTest tests passed with AddressSanitizer & UndefinedBehaviorSanitizer)
+  - `Backend API & AI Engine Tests`: **Success** (32/32 Pytest tests passed on Python 3.11 with `pytest.ini` pythonpath resolution and NetWatch collector build)
+
 ---
 
 ## Blockers & Mitigations
-- None. All requirements for Task 2 are implemented, fully tested, verified in WSL2, and committed to git.
+- None. Tasks 1, 2, and 2.5 are fully implemented, verified, tested, and passing CI remotely.
 
 ---
 
 ## Next Steps (Task 3)
-- Standby for instructions for Task 3/5 (Project 3: DevSecOps Autonomous Agent & Security Policies).
+- Proceed to Task 3/5 (Project 3: DevSecOps Autonomous Agent & Security Policies).
