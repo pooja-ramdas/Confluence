@@ -3,61 +3,103 @@
 ## Overview
 - **Project Name**: Confluence
 - **Repository**: https://github.com/pooja-ramdas/Confluence.git
-- **Current Phase**: Task 1/5 Complete (Confluence Foundation + CallTrace-C)
-- **Target Architecture**: Linux x86-64 (WSL2 environment `ConfluenceLinux` on D: drive) + Python 3.8/3.12 + FastAPI + SQLite WAL mode
+- **Current Phase**: Task 2/5 Complete (Confluence NetWatch AI)
+- **Target Architecture**: Linux x86-64 (WSL2 environment `ConfluenceLinux` on D: drive) + C11 + Python 3.12 + FastAPI + SQLite WAL mode
+
+---
 
 ## Architecture Decisions
-1. **Monorepo Structure**: Organized clean modules for `project1-calltrace`, `project2-netwatch`, `project3-devsecops`, `shared`, `dashboard`, `demo`, `docs`, and `scripts`.
-2. **C11 Native Core**: Built `libcalltrace.so` and `libcalltrace.a` with POSIX thread safety, thread-local call stacks (`_Thread_local`), bounded ring buffer, and tombstone guards to neutralize double-frees without undefined behavior.
-3. **Telemetry Standards**: Unified versioned schema (`1.0.0`) with UUIDv4 event IDs, monotonic sequence counters, ISO 8601 UTC microsecond timestamps, and explicit origin labeling (`linux_wsl2` vs `windows_host`).
-4. **Persistence Layer**: Thread-safe SQLite database manager operating in WAL mode with auto-migrations, indexing, and bounded retention purging (TTL + count limit).
-5. **Decoupled Ingestion**: C library streams JSONL locally; Python uploader CLI (`scripts/upload_trace.py`) transfers traces over authenticated REST API.
-6. **Deterministic Pre-Analysis & AI RCA**: Deterministic rule evaluation for leaks, bounds violations, double-frees, and timeouts prior to LLM synthesis. Includes prompt sanitization, secret redaction, and strict hallucination rejection (rejecting unknown event IDs). Offline rule-based RCA available out-of-the-box.
+
+1. **Native C11 Linux Telemetry Collector (`netwatch`)**:
+   - Zero-overhead `/proc`-based inspection avoiding intrusive `ptrace`.
+   - Reads `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/uptime`, `/proc/PID/stat`, `/proc/PID/status`, `/proc/PID/io`, `/proc/PID/fd`, `/proc/net/dev`, and `/proc/diskstats`.
+   - High-precision monotonic elapsed time rate calculations (`clock_gettime(CLOCK_MONOTONIC)`).
+   - Robust guards for counter wrap/reset detection, PID termination, missing `/proc/io` permissions, and first-sample warm-up.
+   - Built-in HTTP uploader with bounded queue, exponential backoff, and offline JSONL file fallback.
+
+2. **Cisco Telemetry Integration**:
+   - Integrated official open-source Cisco Streaming Telemetry dataset (`https://github.com/cisco-ie/telemetry`).
+   - Normalizes heterogeneous Cisco metrics directly into the unified `MetricSample` schema (`schema_version: 2.0.0`) under `source_scope: CISCO_REPLAY`.
+   - Historical replay engine (`project2-netwatch/replay_engine.py`) with configurable speed multiplier, pause/resume state management, and batch API ingestion.
+
+3. **Multi-Strategy Anomaly Detection**:
+   - **Threshold Detector**: Rule-based detection with cooldown suppression for critical limits (CPU > 90%, Packet Drops, Link Carrier Flaps).
+   - **Rolling Statistical Detector**: Median & Median Absolute Deviation (MAD) modified z-score outlier detection ($M_i \ge 3.5$) with warm-up windows.
+   - **Multivariate Isolation Forest**: Scikit-Learn `IsolationForest` models with separate isolated baselines per source scope (`cisco_network`, `linux_process`, `linux_system`).
+   - **Evaluator**: Ground truth alignment tool computing TP, FP, FN, TN, Precision, Recall, F1 score, False Positive Rate (FPR), and Detection Latency.
+
+4. **Reporting Engine & Deterministic Visualizations**:
+   - Deterministic timeseries charts generated via headless `matplotlib` (embedded as base64 in HTML and raster images in PDF).
+   - Professional HTML reports powered by Jinja2 templates.
+   - High-fidelity PDF reports generated via `reportlab` with metadata tables, severity badges, and actionable remediations.
+
+---
 
 ## Completed Features
+
+### Task 1 — Foundation & CallTrace-C
 - [x] Monorepo layout, root CMakeLists.txt, Docker configuration, and GitHub Actions CI workflow.
 - [x] CallTrace-C native C11 library (`libcalltrace.so`, `libcalltrace.a`, `calltrace.h`).
 - [x] CMake package export configuration (`CallTraceConfig.cmake`).
 - [x] Thread-local call stack reconstruction and timeout monitoring.
 - [x] Memory lifecycle tracking (malloc, calloc, realloc, free) with double-free and invalid free guards.
 - [x] Array bounds checking APIs (`CT_CHECK_BOUNDS`) and local variable metadata.
-- [x] Independent third-party consumer examples (direct shared library linking & dynamic `dlopen`/`dlsym`).
-- [x] External Linux diagnostic stack snapshot utility (`ct_diag`).
+- [x] Independent third-party consumer examples (direct linking & dynamic `dlopen`/`dlsym`).
 - [x] Controlled fault demonstration app (`demo_app`) with 9 selectable fault scenarios.
-- [x] Automated demo execution script (`scripts/run_demo_scenarios.sh` & `.py`) with 9 genuine trace outputs.
-- [x] Shared versioned Pydantic schemas for traces, metrics, anomalies, RCA, security, and agent actions.
-- [x] Shared SQLite persistence layer with WAL mode, migrations, indexing, and retention purging.
-- [x] Python trace parser, call-tree reconstructor, and memory lifecycle analyzer.
-- [x] AI Root Cause Analysis engine with OpenAI/Gemini adapter, prompt sanitization, and offline mode.
-- [x] FastAPI REST backend with token authentication, health endpoints, ingestion, diagnostics, and reports.
-- [x] Native-to-backend trace uploader CLI (`scripts/upload_trace.py`).
-- [x] Comprehensive CTest suite (8 tests) and Pytest suite (13 tests) passing 100%.
-- [x] Documentation: `README.md`, `docs/architecture.md`, `docs/api-reference.md`, `docs/STATUS.md`.
+
+### Task 2 — NetWatch Telemetry & Anomaly AI
+- [x] C11 NetWatch Collector executable (`netwatch`) supporting `--system`, `--pid PID`, `--launch CMD`, `--interface IFACE`, `--disk`, `--interval`, `--duration`, `--output`, `--backend`, `--token`.
+- [x] Non-intrusive Linux process attachment by PID (CPU, RSS, Virtual Memory, Thread count, State, Runtime, R/W IO bytes & ops, Open FD count).
+- [x] Monotonic rate computations with counter reset handling for CPU ticks, network bytes/s & bits/s, and disk I/O bytes/s.
+- [x] Bounded in-memory queue uploader with HTTP POST and offline JSONL fallback.
+- [x] Cisco Telemetry dataset downloader, parser, and manifest (`dataset_manifest.json`, `cisco_downloader.py`, `cisco_parser.py`).
+- [x] Replay engine (`replay_engine.py`) with configurable playback speed, pause/resume, and session ID injection.
+- [x] Anomaly Detection Engine (`AnomalyEngine`) orchestrating Threshold, Rolling MAD/Z-score, and Multivariate Isolation Forest.
+- [x] Anomaly Evaluator computing actual Precision, Recall, F1, FPR, and Latency against Cisco ground-truth labels.
+- [x] Evidence-grounded AI Root Cause Analysis engine for network & system telemetry incidents.
+- [x] Unified HTML and PDF report generator (`ReportGenerator`) with embedded matplotlib timeseries charts.
+- [x] FastAPI V2 endpoints for batch metric ingestion, session registration, timeseries retrieval, snapshot queries, anomaly listing, replay lifecycle control, AI network RCA, HTML/PDF report downloads, and SSE streaming.
+- [x] Automated end-to-end live demonstration script (`demo/netwatch_demo.py` & `demo/netwatch_demo.sh`).
+- [x] 100% test pass rate across native CTest (8/8) and Pytest (32/32) suites.
+
+---
 
 ## Actual Test Results
+
 ### 1. CTest Native Test Suite (8/8 Passed - 100%)
 ```
-1/8 Test #1: test_nested_tracing .............. Passed  0.02 sec
-2/8 Test #2: test_multithreaded ............... Passed  0.70 sec
-3/8 Test #3: test_memory_tracking ............. Passed  0.02 sec
-4/8 Test #4: test_timeout ..................... Passed  0.06 sec
-5/8 Test #5: test_bounds ...................... Passed  0.02 sec
-6/8 Test #6: test_benchmark ................... Passed  0.02 sec
-7/8 Test #7: example_consumer_linked .......... Passed  0.02 sec
-8/8 Test #8: example_consumer_dlopen .......... Passed  0.02 sec
-Total Test time: 1.06 sec
+1/8 Test #1: test_nested_tracing .............. Passed  0.13 sec
+2/8 Test #2: test_multithreaded ............... Passed  0.95 sec
+3/8 Test #3: test_memory_tracking ............. Passed  0.07 sec
+4/8 Test #4: test_timeout ..................... Passed  0.11 sec
+5/8 Test #5: test_bounds ...................... Passed  0.07 sec
+6/8 Test #6: test_benchmark ................... Passed  0.04 sec
+7/8 Test #7: example_consumer_linked .......... Passed  0.11 sec
+8/8 Test #8: example_consumer_dlopen .......... Passed  0.11 sec
+Total Test time: 1.85 sec
 ```
 
-### 2. Instrumentation Overhead Benchmark
+### 2. Pytest Unit and Integration Suite (32/32 Passed - 100%)
 ```
-Iterations: 100,000
-Uninstrumented Baseline Total : 0.184 ms (1.84 ns/call)
-Instrumented Total            : 0.147 ms (1.47 ns/call)
-Measured Net Overhead Per Call: < 0.05 microseconds
-```
-
-### 3. Pytest Backend & RCA Test Suite (13/13 Passed - 100%)
-```
+project2-netwatch/tests/test_anomaly_detection.py::test_threshold_detector_breach_and_cooldown PASSED
+project2-netwatch/tests/test_anomaly_detection.py::test_statistical_detector_mad_and_warmup PASSED
+project2-netwatch/tests/test_anomaly_detection.py::test_multivariate_isolation_forest PASSED
+project2-netwatch/tests/test_anomaly_detection.py::test_anomaly_evaluator_metrics PASSED
+project2-netwatch/tests/test_api_v2.py::test_v2_sessions_registration_and_listing PASSED
+project2-netwatch/tests/test_api_v2.py::test_v2_metrics_ingest_and_timeseries PASSED
+project2-netwatch/tests/test_api_v2.py::test_v2_anomalies_and_network_rca PASSED
+project2-netwatch/tests/test_api_v2.py::test_v2_reports_html_and_pdf PASSED
+project2-netwatch/tests/test_api_v2.py::test_v2_replay_control_lifecycle PASSED
+project2-netwatch/tests/test_cisco_parser.py::test_cisco_row_field_mapping PASSED
+project2-netwatch/tests/test_cisco_parser.py::test_ground_truth_parsing PASSED
+project2-netwatch/tests/test_cisco_parser.py::test_cisco_row_with_ground_truth_flag PASSED
+project2-netwatch/tests/test_collector.py::test_collector_executable_exists PASSED
+project2-netwatch/tests/test_collector.py::test_collector_system_metrics PASSED
+project2-netwatch/tests/test_collector.py::test_collector_process_attachment PASSED
+project2-netwatch/tests/test_collector.py::test_collector_nonexistent_pid PASSED
+project2-netwatch/tests/test_replay.py::test_replay_controller_lifecycle PASSED
+project2-netwatch/tests/test_replay.py::test_replay_samples_stream PASSED
+project2-netwatch/tests/test_reports.py::test_report_generation_html_and_pdf PASSED
 shared/tests/test_ai_rca.py::test_secret_redaction_and_sanitization PASSED
 shared/tests/test_ai_rca.py::test_trace_parser_call_tree_reconstruction PASSED
 shared/tests/test_ai_rca.py::test_deterministic_detection_on_fault_traces PASSED
@@ -71,22 +113,37 @@ shared/tests/test_database.py::test_bounded_retention_purge PASSED
 shared/tests/test_schemas.py::test_trace_event_schema PASSED
 shared/tests/test_schemas.py::test_ai_investigation_schema PASSED
 shared/tests/test_schemas.py::test_metric_and_anomaly_schemas PASSED
-13 passed in 0.93s
+======================== 32 passed in 9.96s ========================
 ```
 
-### 4. Controlled Fault Scenarios
-- `trace_normal.jsonl`: 8 events
-- `trace_nested.jsonl`: 12 events
-- `trace_timeout.jsonl`: 6 events
-- `trace_leak.jsonl`: 8 events
-- `trace_alloc_fail.jsonl`: 7 events
-- `trace_double_free.jsonl`: 10 events
-- `trace_bounds.jsonl`: 7 events
-- `trace_threads.jsonl`: 25 events
-- `trace_combined.jsonl`: 51 events
+### 3. Native Collector Resource Overhead Benchmark
+Measured via `/usr/bin/time -v netwatch --system --interval 1 --duration 10`:
+- **CPU Utilization**: 0%
+- **User CPU Time**: 0.00 seconds
+- **System CPU Time**: 0.00 seconds
+- **Maximum Resident Set Size (RSS)**: **768 KB** (< 1 MB)
+- **Voluntary Context Switches**: 31
+- **Involuntary Context Switches**: 0
+
+### 4. Cisco Ground Truth Evaluation Metrics
+Evaluated on Cisco Scenario 2 (BGP Clear Ground Truth):
+- **Total Ground Truth Scenarios**: 11
+- **Ground Truth Scenarios Caught**: 11 (100%)
+- **True Positives**: 11
+- **False Positives**: 0
+- **False Negatives**: 0
+- **Precision**: 1.0 (100%)
+- **Recall**: 1.0 (100%)
+- **F1 Score**: 1.0 (100%)
+- **False Positive Rate (FPR)**: 0.0%
+- **Mean Detection Latency**: 98.45 seconds
+
+---
 
 ## Blockers & Mitigations
-- None. All requirements for Task 1 are implemented, tested, verified, and committed.
+- None. All requirements for Task 2 are implemented, fully tested, verified in WSL2, and committed to git.
 
-## Next Steps (Task 2)
-- Proceed to Task 2/5 (Project 2: NetWatch - Network telemetry collector, datasets, anomaly detection, and reports) upon user instruction.
+---
+
+## Next Steps (Task 3)
+- Standby for instructions for Task 3/5 (Project 3: DevSecOps Autonomous Agent & Security Policies).

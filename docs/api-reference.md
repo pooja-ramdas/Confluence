@@ -55,3 +55,24 @@ void ct_record_var_metadata(const char *var_name, const char *type_name, const c
 | `POST` | `/api/v1/rca/analyze` | Trigger root-cause investigation for session. | No |
 | `GET` | `/api/v1/rca/{id}` | Retrieve computed investigation report. | No |
 | `GET` | `/api/v1/reports/{session_id}` | Consolidated diagnostic report. | No |
+
+---
+
+## 3. NetWatch V2 Telemetry & Anomaly API
+
+| Method | Endpoint | Description | Auth Required |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v2/metrics/ingest` | Batch ingest `MetricSample` records with real-time anomaly detection. | **Yes** (`Bearer` or `X-API-Key`) |
+| `POST` | `/api/v2/sessions/register` | Register new NetWatch collection or replay session. | **Yes** |
+| `GET` | `/api/v2/sessions` | List live and historical replay sessions with scope filters. | No |
+| `GET` | `/api/v2/sessions/{id}/timeseries` | Retrieve timeseries metric samples with downsampling and pagination. | No |
+| `GET` | `/api/v2/sessions/{id}/snapshot` | Retrieve latest metric snapshot per metric name. | No |
+| `GET` | `/api/v2/anomalies` | Query detected anomalies with session, severity, and limit filters. | No |
+| `GET` | `/api/v2/anomalies/{id}` | Retrieve diagnosis and supporting samples for a specific anomaly. | No |
+| `POST` | `/api/v2/replay/start` | Start historical Cisco telemetry replay session. | **Yes** |
+| `POST` | `/api/v2/replay/{id}/pause` | Pause an active replay session. | **Yes** |
+| `POST` | `/api/v2/replay/{id}/resume` | Resume a paused replay session. | **Yes** |
+| `GET` | `/api/v2/rca/network/{id}` | Evidence-grounded AI Root Cause Investigation for network incidents. | No |
+| `GET` | `/api/v2/reports/{id}/html` | Download interactive HTML telemetry report with embedded charts. | No |
+| `GET` | `/api/v2/reports/{id}/pdf` | Download printable PDF report with executive summary and remediations. | No |
+| `GET` | `/api/v2/live/stream` | Server-Sent Events (SSE) stream for real-time telemetry updates. | No |
