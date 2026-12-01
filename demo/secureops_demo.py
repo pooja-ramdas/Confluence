@@ -21,7 +21,7 @@ from agent.engine import SecureOpsAgentEngine
 
 def print_header(title: str):
     print("\n" + "=" * 70)
-    print(f"  🛡️  {title}")
+    print(f"  [SecureOps] {title}")
     print("=" * 70)
 
 def run_demo():
@@ -38,6 +38,9 @@ def run_demo():
     scan_result = orchestrator.run_all(str(fixtures_dir))
 
     print(f"[+] Scan Status:             {scan_result['status']}")
+    for scanner_name, scanner_status in scan_result["scanner_statuses"].items():
+        error = scan_result.get("scanner_errors", {}).get(scanner_name)
+        print(f"    - {scanner_name}: {scanner_status}" + (f" ({error})" if error else ""))
     print(f"[+] Total Raw Findings:      {scan_result['total_findings_raw']}")
     print(f"[+] Deduplicated Findings:   {scan_result['total_findings_deduped']}")
     print(f"[+] Execution Duration:      {scan_result['duration_ms']} ms")
@@ -92,7 +95,10 @@ def run_demo():
         print(f"[+] Prepared Branch & PR URL: {run_output.pr_url}")
     print("[+] Governance Status: Auto-merge to main BLOCKED by policy. Human approval required.")
 
-    print_header("Confluence SecureOps Demo Complete — All Guardrails Verified")
+    if run_output.current_state.value == "COMPLETED":
+        print_header("SecureOps Demo Completed")
+    else:
+        print_header("SecureOps Demo Incomplete — Scanner availability blocked remediation")
 
 if __name__ == "__main__":
     run_demo()

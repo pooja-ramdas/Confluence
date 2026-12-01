@@ -64,8 +64,10 @@ def test_engine_read_only_mode():
     )
     run_res = engine.run(target_rel_path="demo/security_fixtures", trigger_event="test_readonly")
     assert run_res.mode == AgentMode.READ_ONLY
-    assert run_res.current_state in (AgentState.COMPLETED, AgentState.AUDIT)
+    assert run_res.current_state == AgentState.FAILED  # Trivy is absent; partial results are never called clean.
+    assert "incomplete" in run_res.error_message
     assert run_res.findings_count > 0
+    assert run_res.current_state == AgentState.FAILED  # No remediation after an incomplete scan.
     # In READ_ONLY mode, no proposals should be applied
     assert all(p.status != "APPLIED" for p in run_res.proposals)
 
@@ -80,5 +82,5 @@ def test_engine_approval_gated_mode_and_proposals():
     run_res = engine.run(target_rel_path="demo/security_fixtures", trigger_event="test_approval_gated")
     assert run_res.mode == AgentMode.APPROVAL_GATED
     assert run_res.findings_count > 0
-    assert len(run_res.state_history) >= 4
+    assert len(run_res.state_history) >= 3
     assert len(run_res.tool_calls) > 0

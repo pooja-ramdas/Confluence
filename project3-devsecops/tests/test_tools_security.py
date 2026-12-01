@@ -3,6 +3,7 @@ test_tools_security.py — Tests for tool guardrails: path traversal, command in
 """
 
 import pytest
+import subprocess
 from pathlib import Path
 from tools.security_validator import (
     validate_safe_path, validate_safe_command, sanitize_for_prompt, SecurityValidationError
@@ -54,8 +55,16 @@ def test_file_tool_read_and_manifests():
     assert isinstance(manifests, dict)
     assert any("CMakeLists.txt" in k or "requirements.txt" in k for k in manifests.keys())
 
-def test_worktree_creation_patch_and_cleanup():
-    wt_tool = WorktreeTool(str(REPO_ROOT))
+def test_worktree_creation_patch_and_cleanup(tmp_path):
+    # A disposable real Git repository exercises worktree behavior without
+    # depending on this sandbox's read-only main .git directory.
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "secureops-test@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "SecureOps Test"], check=True)
+    (tmp_path / "README.md").write_text("fixture\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-m", "test fixture"], check=True, capture_output=True)
+    wt_tool = WorktreeTool(str(tmp_path))
     branch = "test-wt-branch"
     wt_dir = wt_tool.create_worktree(branch)
     assert Path(wt_dir).exists()

@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import re
 from pathlib import Path
 from typing import Optional, Dict, Any
 
@@ -16,41 +17,24 @@ class WorktreeTool:
     def create_worktree(self, branch_name: str, base_ref: str = "HEAD") -> str:
         """
         Creates an isolated git worktree for testing patches.
-        Falls back to a temporary clone or copy if git worktree fails.
+        Refuses to continue if Git cannot create an isolated worktree.
         """
-        worktree_dir = tempfile.mkdtemp(prefix=f"confluence-worktree-{branch_name}-")
-        
-        # Try native git worktree
-        try:
-            # Check if branch exists
-            check_b = subprocess.run(
-                ["git", "branch", "--list", branch_name],
-                cwd=self.repo_root, stdout=subprocess.PIPE, text=True
-            )
-            if check_b.stdout.strip():
-                # Branch already exists, use it
-                cmd = ["git", "worktree", "add", "--force", worktree_dir, branch_name]
-            else:
-                cmd = ["git", "worktree", "add", "-b", branch_name, worktree_dir, base_ref]
-            
-            res = subprocess.run(cmd, cwd=self.repo_root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            if res.returncode == 0:
-                return worktree_dir
-        except Exception:
-            pass
-
-        # Fallback: Copy repository files to worktree_dir (excluding .git/objects if large)
-        try:
+        if not re.fullmatch(r"[A-Za-z0-9._/-]{1,100}", branch_name) or ".." in branch_name:
+            raise ValueError("Invalid remediation branch name")
+        worktree_base = Path(self.repo_root) / ".secureops-worktrees"
+        worktree_base.mkdir(parents=True, exist_ok=True)
+        worktree_dir = tempfile.mkdtemp(prefix="run-", dir=str(worktree_base))
+        check = subprocess.run(["git", "branch", "--list", branch_name], cwd=self.repo_root,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
+        cmd = (["git", "worktree", "add", "--force", worktree_dir, branch_name]
+               if check.returncode == 0 and check.stdout.strip()
+               else ["git", "worktree", "add", "-b", branch_name, worktree_dir, base_ref])
+        result = subprocess.run(cmd, cwd=self.repo_root, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, timeout=30)
+        if result.returncode:
             shutil.rmtree(worktree_dir, ignore_errors=True)
-            # Create a shallow directory copy of source files
-            def ignore_func(dir_path, names):
-                ignored = {".git", ".venv", "venv", "node_modules", "build", "dist"}
-                return [n for n in names if n in ignored]
-
-            shutil.copytree(self.repo_root, worktree_dir, ignore=ignore_func)
-            return worktree_dir
-        except Exception as e:
-            raise RuntimeError(f"Failed to create isolated worktree: {e}")
+            raise RuntimeError(f"Git worktree creation failed: {result.stderr.strip()}")
+        return worktree_dir
 
     def apply_patch(self, worktree_path: str, patch_content: str) -> bool:
         """
@@ -101,6 +85,11 @@ class WorktreeTool:
     def cleanup(self, worktree_path: str) -> None:
         """Cleans up and removes the isolated worktree."""
         wt = Path(worktree_path).resolve()
+        base = (Path(self.repo_root) / ".secureops-worktrees").resolve()
+        try:
+            wt.relative_to(base)
+        except ValueError:
+            raise ValueError("Refusing to clean a path outside the SecureOps worktree directory")
         try:
             subprocess.run(
                 ["git", "worktree", "remove", "--force", str(wt)],

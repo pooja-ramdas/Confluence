@@ -5,6 +5,7 @@ Thread-safe SQLite database manager with WAL mode, migrations, indexing, and ret
 import sqlite3
 import json
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta, timezone
@@ -242,8 +243,14 @@ class DatabaseManager:
         self.db_path = str(Path(db_path).resolve())
         # Ensure parent directory exists
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        wal_conn = sqlite3.connect(self.db_path, timeout=30.0)
+        try:
+            wal_conn.execute("PRAGMA journal_mode=WAL;")
+        finally:
+            wal_conn.close()
         self._init_db()
 
+    @contextmanager
     def get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
@@ -252,7 +259,13 @@ class DatabaseManager:
         # concurrent readers (notably under TestClient and Windows SQLite).
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+        try:
+            yield conn
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_db(self):
         with self.get_connection() as conn:

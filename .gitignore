@@ -56,6 +56,7 @@ dist/
 *.log
 traces/*.jsonl
 scratch/
+.secureops-worktrees/
 
 # Datasets & heavy raw archives
 project2-netwatch/datasets/raw/

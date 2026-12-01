@@ -98,6 +98,10 @@ class SecureOpsAgentEngine:
 
             t0 = time.time()
             scan_target = str(validate_safe_path(target_rel_path, self.repo_root))
+            scan_root = Path(scan_target)
+            scan_prefix = scan_root.relative_to(Path(self.repo_root))
+            if scan_root.is_file():
+                scan_prefix = scan_prefix.parent
             scan_res = self.orchestrator.run_all(scan_target)
             t_scan = (time.time() - t0) * 1000
             record_tool_call(
@@ -108,24 +112,19 @@ class SecureOpsAgentEngine:
                 status="SUCCESS" if scan_res["status"] != "FAILED" else "ERROR"
             )
 
-            if scan_res["status"] != "SUCCESS":
-                state_machine.transition_to(
-                    AgentState.FAILED,
-                    f"Security scan incomplete: {scan_res['status']} ({scan_res.get('scanner_errors', {})})"
-                )
-                agent_run.error_message = "Security scan incomplete; results cannot be treated as clean."
-                agent_run.current_state = state_machine.current_state
-                agent_run.state_history = state_machine.history
-                agent_run.tool_calls = tool_call_audits
-                agent_run.tool_call_count = tool_call_count
-                agent_run.completed_at_utc = datetime.now(timezone.utc).isoformat()
-                self._update_run_state(run_id, state_machine, tool_call_count, token_usage, completed=True)
-                return agent_run
-
             # 2. SCAN -> NORMALIZE
             state_machine.transition_to(AgentState.NORMALIZE, "Normalizing findings into common schema")
             self._update_run_state(run_id, state_machine, tool_call_count, token_usage)
             deduped_findings: List[SecurityFinding] = scan_res["findings"]
+
+            # Scanner locations are relative to the scan target; store repository-relative
+            # paths so investigation and patch generation resolve the same file.
+            for finding in deduped_findings:
+                if finding.file_path:
+                    finding_path = Path(finding.file_path)
+                    if finding_path.is_absolute():
+                        finding_path = finding_path.resolve().relative_to(Path(self.repo_root))
+                    finding.file_path = (scan_prefix / finding_path).as_posix()
             
             # Persist findings to database
             for f in deduped_findings:
@@ -135,6 +134,21 @@ class SecureOpsAgentEngine:
                     pass
 
             agent_run.findings_count = len(deduped_findings)
+
+            if scan_res["status"] != "SUCCESS":
+                state_machine.transition_to(
+                    AgentState.FAILED,
+                    f"Security scan incomplete: {scan_res['status']} ({scan_res.get('scanner_errors', {})})"
+                )
+                agent_run.error_message = "Security scan incomplete; findings were retained but no remediation was attempted."
+                agent_run.current_state = state_machine.current_state
+                agent_run.state_history = state_machine.history
+                agent_run.tool_calls = tool_call_audits
+                agent_run.findings_count = len(deduped_findings)
+                agent_run.tool_call_count = tool_call_count
+                agent_run.completed_at_utc = datetime.now(timezone.utc).isoformat()
+                self._update_run_state(run_id, state_machine, tool_call_count, token_usage, completed=True)
+                return agent_run
 
             # If no findings detected, conclude successfully
             if not deduped_findings:
