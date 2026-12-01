@@ -3,7 +3,7 @@
 [![Confluence CI](https://github.com/pooja-ramdas/Confluence/actions/workflows/ci.yml/badge.svg)](https://github.com/pooja-ramdas/Confluence/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Confluence is an enterprise-grade AI-augmented observability and reliability engineering platform unifying native process execution tracing, controlled fault injection, automated root cause investigation (RCA), and continuous telemetry persistence.
+Confluence is an AI-augmented observability and reliability engineering platform unifying native process execution tracing, controlled fault injection, automated root cause investigation (RCA), and continuous telemetry persistence.
 
 ---
 
