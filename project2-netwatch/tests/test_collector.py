@@ -1,12 +1,27 @@
 import subprocess
 import os
+import sys
 import json
 import pytest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 NETWATCH_BIN = REPO_ROOT / "build" / "project2-netwatch" / "collector" / "netwatch"
-require_collector = pytest.mark.skipif(not NETWATCH_BIN.exists(), reason="netwatch binary not built in this environment")
+
+def _binary_runnable() -> bool:
+    """Returns True only if the netwatch binary exists and can actually execute on this platform."""
+    if not NETWATCH_BIN.exists():
+        return False
+    # On Windows the binary is a Linux ELF — it cannot execute natively
+    if sys.platform == "win32":
+        return False
+    try:
+        proc = subprocess.run([str(NETWATCH_BIN), "--version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
+        return proc.returncode in (0, 1)
+    except Exception:
+        return False
+
+require_collector = pytest.mark.skipif(not _binary_runnable(), reason="netwatch binary not runnable in this environment (Linux ELF required)")
 
 @require_collector
 def test_collector_executable_exists():

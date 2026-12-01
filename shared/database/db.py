@@ -166,6 +166,74 @@ MIGRATIONS = [
     ALTER TABLE anomalies ADD COLUMN supporting_samples_json TEXT DEFAULT '[]';
     ALTER TABLE anomalies ADD COLUMN labels_json TEXT DEFAULT '{}';
     CREATE INDEX IF NOT EXISTS idx_anomalies_sev_ts ON anomalies(session_id, severity, timestamp_utc);
+    """,
+
+    # Migration 5: DevSecOps Agent Runs, Enhanced Findings, Remediation Proposals, and Audit
+    """
+    CREATE TABLE IF NOT EXISTS agent_runs (
+        run_id TEXT PRIMARY KEY,
+        repository TEXT NOT NULL,
+        commit_sha TEXT,
+        mode TEXT NOT NULL,
+        current_state TEXT NOT NULL,
+        findings_count INTEGER DEFAULT 0,
+        resolved_count INTEGER DEFAULT 0,
+        token_usage INTEGER DEFAULT 0,
+        tool_call_count INTEGER DEFAULT 0,
+        pr_url TEXT,
+        error_message TEXT,
+        started_at_utc TEXT NOT NULL,
+        completed_at_utc TEXT,
+        state_history_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_runs_repo ON agent_runs(repository, started_at_utc);
+
+    CREATE TABLE IF NOT EXISTS remediation_proposals (
+        proposal_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        finding_id TEXT NOT NULL,
+        target_file TEXT NOT NULL,
+        diff_patch TEXT NOT NULL,
+        explanation TEXT NOT NULL,
+        status TEXT NOT NULL,
+        risk_level TEXT NOT NULL,
+        requires_approval INTEGER NOT NULL,
+        approver TEXT,
+        approval_timestamp_utc TEXT,
+        created_at_utc TEXT NOT NULL,
+        FOREIGN KEY (run_id) REFERENCES agent_runs(run_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_proposals_run ON remediation_proposals(run_id);
+    CREATE INDEX IF NOT EXISTS idx_proposals_status ON remediation_proposals(status);
+
+    CREATE TABLE IF NOT EXISTS tool_call_audits (
+        call_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        arguments_redacted_json TEXT NOT NULL,
+        result_summary TEXT NOT NULL,
+        status TEXT NOT NULL,
+        duration_ms REAL NOT NULL,
+        timestamp_utc TEXT NOT NULL,
+        FOREIGN KEY (run_id) REFERENCES agent_runs(run_id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_tool_audits_run ON tool_call_audits(run_id);
+
+    ALTER TABLE security_findings ADD COLUMN fingerprint TEXT;
+    ALTER TABLE security_findings ADD COLUMN repository TEXT DEFAULT 'Confluence';
+    ALTER TABLE security_findings ADD COLUMN commit_sha TEXT;
+    ALTER TABLE security_findings ADD COLUMN category TEXT DEFAULT 'CODE_VULNERABILITY';
+    ALTER TABLE security_findings ADD COLUMN cve_id TEXT;
+    ALTER TABLE security_findings ADD COLUMN cwe_id TEXT;
+    ALTER TABLE security_findings ADD COLUMN evidence TEXT DEFAULT '';
+    ALTER TABLE security_findings ADD COLUMN status TEXT DEFAULT 'OPEN';
+    ALTER TABLE security_findings ADD COLUMN first_detected_utc TEXT;
+    ALTER TABLE security_findings ADD COLUMN last_detected_utc TEXT;
+    ALTER TABLE security_findings ADD COLUMN confidence REAL DEFAULT 1.0;
+    ALTER TABLE security_findings ADD COLUMN provenance_json TEXT DEFAULT '{}';
+    CREATE INDEX IF NOT EXISTS idx_findings_status_sev ON security_findings(status, severity);
+    CREATE INDEX IF NOT EXISTS idx_findings_fingerprint ON security_findings(fingerprint);
     """
 ]
 
@@ -179,8 +247,9 @@ class DatabaseManager:
     def get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
-        # Enable WAL mode, foreign keys, and synchronous normal
-        conn.execute("PRAGMA journal_mode=WAL;")
+        # WAL mode is enabled once during initialization. Reissuing this
+        # connection-wide journal-mode change on every request can block
+        # concurrent readers (notably under TestClient and Windows SQLite).
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
@@ -650,3 +719,317 @@ class DatabaseManager:
             d["supporting_samples"] = json.loads(d.get("supporting_samples_json") or "[]")
             d["labels"] = json.loads(d.get("labels_json") or "{}")
             return d
+
+    # ── DevSecOps Security Findings & Agent Persistence ───────────────────
+
+    def save_security_findings_batch(self, findings: List[Dict[str, Any]]) -> int:
+        if not findings:
+            return 0
+        now = datetime.now(timezone.utc).isoformat()
+        records = []
+        for f in findings:
+            fingerprint = f.get("fingerprint") or f.get("finding_id")
+            first_detected = f.get("first_detected_utc") or now
+            records.append((
+                f.get("finding_id"),
+                f.get("timestamp_utc", now),
+                f.get("scanner_name"),
+                f.get("rule_id"),
+                f.get("severity", "MEDIUM"),
+                f.get("title", ""),
+                f.get("description", ""),
+                f.get("file_path"),
+                f.get("line_number"),
+                f.get("remediation"),
+                json.dumps(f.get("metadata", {})),
+                now,
+                fingerprint,
+                f.get("repository", "Confluence"),
+                f.get("commit_sha"),
+                f.get("category", "CODE_VULNERABILITY"),
+                f.get("cve_id"),
+                f.get("cwe_id"),
+                f.get("evidence", ""),
+                f.get("status", "OPEN"),
+                first_detected,
+                now,
+                float(f.get("confidence", 1.0)),
+                json.dumps(f.get("provenance", {}))
+            ))
+
+        with self.get_connection() as conn:
+            conn.executemany("""
+                INSERT INTO security_findings (
+                    finding_id, timestamp_utc, scanner_name, rule_id, severity,
+                    title, description, file_path, line_number, remediation,
+                    metadata_json, created_at, fingerprint, repository, commit_sha,
+                    category, cve_id, cwe_id, evidence, status,
+                    first_detected_utc, last_detected_utc, confidence, provenance_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(finding_id) DO UPDATE SET
+                    last_detected_utc=excluded.last_detected_utc,
+                    status=excluded.status,
+                    evidence=excluded.evidence;
+            """, records)
+            conn.commit()
+        return len(records)
+
+    def get_security_findings(
+        self,
+        status: Optional[str] = None,
+        severity: Optional[str] = None,
+        scanner_name: Optional[str] = None,
+        repository: Optional[str] = None,
+        category: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM security_findings WHERE 1=1"
+        params: List[Any] = []
+        if status:
+            query += " AND status = ?"
+            params.append(status)
+        if severity:
+            query += " AND severity = ?"
+            params.append(severity)
+        if scanner_name:
+            query += " AND scanner_name = ?"
+            params.append(scanner_name)
+        if repository:
+            query += " AND repository = ?"
+            params.append(repository)
+        if category:
+            query += " AND category = ?"
+            params.append(category)
+        query += " ORDER BY timestamp_utc DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            rows = cur.fetchall()
+            results = []
+            for r in rows:
+                d = dict(r)
+                d["metadata"] = json.loads(d.get("metadata_json") or "{}")
+                d["provenance"] = json.loads(d.get("provenance_json") or "{}")
+                results.append(d)
+            return results
+
+    def get_security_finding_by_id(self, finding_id: str) -> Optional[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM security_findings WHERE finding_id = ?", (finding_id,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            d = dict(row)
+            d["metadata"] = json.loads(d.get("metadata_json") or "{}")
+            d["provenance"] = json.loads(d.get("provenance_json") or "{}")
+            return d
+
+    def update_finding_status(self, finding_id: str, new_status: str) -> bool:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("UPDATE security_findings SET status = ?, last_detected_utc = ? WHERE finding_id = ?",
+                        (new_status, now, finding_id))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def save_security_finding(self, finding: Dict[str, Any]) -> None:
+        """Convenience wrapper to save a single security finding."""
+        self.save_security_findings_batch([finding])
+
+    def create_agent_run(self, run_dict: Dict[str, Any]) -> str:
+        now = datetime.now(timezone.utc).isoformat()
+        run_id = run_dict.get("run_id") or str(uuid.uuid4())
+        with self.get_connection() as conn:
+            conn.execute("""
+                INSERT INTO agent_runs (
+                    run_id, repository, commit_sha, mode, current_state, findings_count,
+                    resolved_count, token_usage, tool_call_count, pr_url, error_message,
+                    started_at_utc, completed_at_utc, state_history_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                run_id,
+                run_dict.get("repository", "Confluence"),
+                run_dict.get("commit_sha"),
+                run_dict.get("mode", "APPROVAL_GATED"),
+                run_dict.get("current_state", "TRIGGER"),
+                run_dict.get("findings_count", 0),
+                run_dict.get("resolved_count", 0),
+                run_dict.get("token_usage", 0),
+                run_dict.get("tool_call_count", 0),
+                run_dict.get("pr_url"),
+                run_dict.get("error_message"),
+                run_dict.get("started_at_utc", now),
+                run_dict.get("completed_at_utc"),
+                json.dumps(run_dict.get("state_history", [])),
+                now
+            ))
+            conn.commit()
+        return run_id
+
+    def update_agent_run(self, run_id: str, updates: Dict[str, Any]):
+        fields = []
+        vals = []
+        for k, v in updates.items():
+            if k == "state_history":
+                fields.append("state_history_json = ?")
+                vals.append(json.dumps(v))
+            else:
+                fields.append(f"{k} = ?")
+                vals.append(v)
+        if not fields:
+            return
+        vals.append(run_id)
+        with self.get_connection() as conn:
+            conn.execute(f"UPDATE agent_runs SET {', '.join(fields)} WHERE run_id = ?", vals)
+            conn.commit()
+
+    def get_agent_run(self, run_id: str) -> Optional[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM agent_runs WHERE run_id = ?", (run_id,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            d = dict(row)
+            d["state_history"] = json.loads(d.get("state_history_json") or "[]")
+            return d
+
+    def list_agent_runs(self, repository: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM agent_runs WHERE 1=1"
+        params: List[Any] = []
+        if repository:
+            query += " AND repository = ?"
+            params.append(repository)
+        query += " ORDER BY started_at_utc DESC LIMIT ?"
+        params.append(limit)
+
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            rows = cur.fetchall()
+            results = []
+            for r in rows:
+                d = dict(r)
+                d["state_history"] = json.loads(d.get("state_history_json") or "[]")
+                results.append(d)
+            return results
+
+    def save_tool_call_audit(self, run_id: str, audit: Dict[str, Any]):
+        now = datetime.now(timezone.utc).isoformat()
+        call_id = audit.get("call_id") or str(uuid.uuid4())
+        with self.get_connection() as conn:
+            conn.execute("""
+                INSERT OR IGNORE INTO agent_runs (
+                    run_id, repository, mode, current_state, started_at_utc, created_at, state_history_json
+                ) VALUES (?, 'Confluence', 'APPROVAL_GATED', 'INVESTIGATE', ?, ?, '[]');
+            """, (run_id, now, now))
+
+            conn.execute("""
+                INSERT INTO tool_call_audits (
+                    call_id, run_id, tool_name, arguments_redacted_json,
+                    result_summary, status, duration_ms, timestamp_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                call_id,
+                run_id,
+                audit.get("tool_name", "unknown_tool"),
+                json.dumps(audit.get("arguments_redacted", {})),
+                audit.get("result_summary", ""),
+                audit.get("status", "SUCCESS"),
+                float(audit.get("duration_ms", 0.0)),
+                audit.get("timestamp_utc", now)
+            ))
+            conn.commit()
+
+    def get_run_timeline(self, run_id: str) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT * FROM tool_call_audits
+                WHERE run_id = ?
+                ORDER BY timestamp_utc ASC;
+            """, (run_id,))
+            rows = cur.fetchall()
+            results = []
+            for r in rows:
+                d = dict(r)
+                d["arguments_redacted"] = json.loads(d.get("arguments_redacted_json") or "{}")
+                results.append(d)
+            return results
+
+    def create_remediation_proposal(self, prop: Dict[str, Any]) -> str:
+        now = datetime.now(timezone.utc).isoformat()
+        pid = prop.get("proposal_id") or str(uuid.uuid4())
+        run_id = prop.get("run_id") or f"run-{uuid.uuid4()[:8]}"
+        with self.get_connection() as conn:
+            # Ensure agent_run exists to satisfy foreign key
+            conn.execute("""
+                INSERT OR IGNORE INTO agent_runs (
+                    run_id, repository, mode, current_state, started_at_utc, created_at, state_history_json
+                ) VALUES (?, 'Confluence', 'APPROVAL_GATED', 'PLAN', ?, ?, '[]');
+            """, (run_id, now, now))
+
+            conn.execute("""
+                INSERT INTO remediation_proposals (
+                    proposal_id, run_id, finding_id, target_file, diff_patch,
+                    explanation, status, risk_level, requires_approval,
+                    approver, approval_timestamp_utc, created_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                pid,
+                run_id,
+                prop.get("finding_id"),
+                prop.get("target_file"),
+                prop.get("diff_patch", ""),
+                prop.get("explanation", ""),
+                prop.get("status", "PENDING_APPROVAL"),
+                prop.get("risk_level", "MEDIUM"),
+                1 if prop.get("requires_approval", True) else 0,
+                prop.get("approver"),
+                prop.get("approval_timestamp_utc"),
+                now
+            ))
+            conn.commit()
+        return pid
+
+    def update_proposal_status(self, proposal_id: str, new_status: str, approver: Optional[str] = None):
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            conn.execute("""
+                UPDATE remediation_proposals
+                SET status = ?, approver = ?, approval_timestamp_utc = ?
+                WHERE proposal_id = ?;
+            """, (new_status, approver, now if new_status in ("APPROVED", "REJECTED") else None, proposal_id))
+            conn.commit()
+
+    def get_remediation_proposals(
+        self,
+        run_id: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM remediation_proposals WHERE 1=1"
+        params: List[Any] = []
+        if run_id:
+            query += " AND run_id = ?"
+            params.append(run_id)
+        if status:
+            query += " AND status = ?"
+            params.append(status)
+        query += " ORDER BY created_at_utc DESC LIMIT ?"
+        params.append(limit)
+
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            rows = cur.fetchall()
+            return [dict(r) for r in rows]
+
+# Alias for compatibility with SecureOps engine
+Database = DatabaseManager
+

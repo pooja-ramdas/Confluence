@@ -153,3 +153,12 @@ Evaluated on Cisco Scenario 2 (BGP Clear Ground Truth):
 
 ## Next Steps (Task 3)
 - Proceed to Task 3/5 (Project 3: DevSecOps Autonomous Agent & Security Policies).
+
+## Task 3 Handover Checkpoint (2026-12-01)
+- Workspace had 39 staged Antigravity paths and additional untracked `.cache/`; these were preserved. Task 3 remains **incomplete**.
+- Added repository-root path validation to agent scans; incomplete/partial scanner results now end in `FAILED` rather than being treated as clean. Approval-gated runs now stop after proposal generation, and autonomous mode skips findings requiring human approval. Removed fabricated PR URL/validation claims and simulated commit SHA behavior.
+- Protected security finding detail/list, agent run and proposal APIs, scan initiation, approvals/rejections, and report download with existing API token authentication. Aggregate overview remains read-only.
+- Fixed repeated per-connection SQLite `journal_mode=WAL` changes that can block concurrent request connections.
+- Verification on Windows/Python 3.8.2: scanner tests **6/6 passed**; lifecycle tests **4/4 passed**. FastAPI `TestClient` hangs even with a minimal standalone FastAPI app in this environment, so V3/API and full regression results are unavailable. `gh` is not installed; current remote Actions status could not be checked. No scanner CLIs (`semgrep`, `gitleaks`, `trivy`) are installed in this environment.
+- Git index is read-only under current workspace permissions; attempted removal of generated staged `demo/test_lifecycle.db2` was denied (`.git/index.lock: Permission denied`). Changes could not be committed or pushed. No PR was created.
+- Next: resolve Git write/remote access and Python TestClient environment, replace static Trivy fallback with a real scanner or explicit unavailable status, complete authenticated API validation, agent budget/timeouts/AI investigation and approved remediation execution, add pinned least-privilege security workflows, produce verified demonstration/report, then run Task 1/2 regressions and remote CI.

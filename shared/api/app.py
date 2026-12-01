@@ -12,11 +12,14 @@ from fastapi import FastAPI, Depends, HTTPException, Query, Body, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, HTMLResponse, Response, StreamingResponse
 
-# Add project2-netwatch to sys.path for direct imports
+# Add project2-netwatch and project3-devsecops to sys.path for direct imports
 _repo_root = Path(__file__).resolve().parent.parent.parent
 _p2_path = _repo_root / "project2-netwatch"
+_p3_path = _repo_root / "project3-devsecops"
 if str(_p2_path) not in sys.path:
     sys.path.insert(0, str(_p2_path))
+if str(_p3_path) not in sys.path:
+    sys.path.insert(0, str(_p3_path))
 
 from shared.api.config import settings
 from shared.api.auth import verify_ingest_auth
@@ -25,6 +28,8 @@ from shared.schemas.trace import TraceEvent, TraceSession, CallTreeNode
 from shared.schemas.rca import AIInvestigation
 from shared.schemas.metrics import MetricSample
 from shared.schemas.anomalies import AnomalyEvent
+from shared.schemas.security import SecurityFinding
+from shared.schemas.agent import AgentRun, AgentMode
 from shared.ai.parser import TraceParser
 from shared.ai.analyzer import DeterministicAnalyzer
 from shared.ai.llm_adapter import LLMAdapter
@@ -450,4 +455,168 @@ async def stream_live_metrics(session_id: Optional[str] = Query(None)):
                 payload = json.dumps(samples)
                 yield f"data: {payload}\n\n"
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+# ==========================================
+# Task 3: V3 DevSecOps & SecureOps Agent APIs
+# ==========================================
+
+from agent.engine import SecureOpsAgentEngine
+from scanners.orchestrator import ScanOrchestrator
+
+@app.get("/api/v3/security/overview", tags=["Security Overview"])
+def get_security_overview():
+    """
+    Returns an aggregated overview of security posture, findings count by severity,
+    open vs resolved counts, and scanner breakdown.
+    """
+    all_findings = db.get_security_findings(limit=5000)
+    by_severity = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    by_category = {}
+    by_status = {"OPEN": 0, "TRIAGED": 0, "REMEDIATED": 0, "FALSE_POSITIVE": 0, "SUPPRESSED": 0}
+    by_scanner = {}
+
+    for f in all_findings:
+        sev = f.get("severity", "INFO").upper()
+        if sev in by_severity:
+            by_severity[sev] += 1
+        cat = f.get("category", "OTHER")
+        by_category[cat] = by_category.get(cat, 0) + 1
+        st = f.get("status", "OPEN").upper()
+        if st in by_status:
+            by_status[st] += 1
+        else:
+            by_status[st] = 1
+        scn = f.get("scanner_name", "unknown")
+        by_scanner[scn] = by_scanner.get(scn, 0) + 1
+
+    return {
+        "status": "success",
+        "total_findings": len(all_findings),
+        "by_severity": by_severity,
+        "by_status": by_status,
+        "by_category": by_category,
+        "by_scanner": by_scanner,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat()
+    }
+
+@app.get("/api/v3/security/findings", tags=["Security Findings"])
+def get_security_findings(
+    severity: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    scanner: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    limit: int = Query(100, le=1000),
+    offset: int = Query(0, ge=0),
+    _authorized: bool = Depends(verify_ingest_auth)
+):
+    """Lists security findings with optional severity, status, scanner, and category filters."""
+    findings = db.get_security_findings(
+        severity=severity,
+        status=status,
+        scanner_name=scanner,
+        category=category,
+        limit=limit,
+        offset=offset
+    )
+    return findings
+
+@app.get("/api/v3/security/findings/{finding_id}", tags=["Security Findings"])
+def get_security_finding_by_id(finding_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+    """Retrieves finding details and evidence by finding ID."""
+    finding = db.get_security_finding_by_id(finding_id)
+    if not finding:
+        raise HTTPException(status_code=404, detail=f"Security finding '{finding_id}' not found.")
+    return finding
+
+@app.post("/api/v3/agent/run", tags=["SecureOps Agent"])
+def trigger_agent_run(payload: Dict[str, Any] = Body(...), _authorized: bool = Depends(verify_ingest_auth)):
+    """
+    Triggers an autonomous DevSecOps agent run.
+    Accepts target_path (default '.') and mode ('READ_ONLY', 'APPROVAL_GATED', 'AUTONOMOUS_REMEDIATION').
+    """
+    target_path = payload.get("target_path", ".")
+    mode_str = payload.get("mode", "APPROVAL_GATED").upper()
+    try:
+        mode = AgentMode(mode_str)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Unsupported agent mode") from exc
+
+    engine = SecureOpsAgentEngine(
+        repo_root=str(_repo_root),
+        db=db,
+        mode=mode
+    )
+    run_result = engine.run(target_rel_path=target_path, trigger_event="api_request")
+    return run_result.dict()
+
+@app.get("/api/v3/agent/runs", tags=["SecureOps Agent"])
+def list_agent_runs(limit: int = Query(50, le=200), _authorized: bool = Depends(verify_ingest_auth)):
+    """Lists recent SecureOps agent executions and statuses."""
+    return db.list_agent_runs(limit=limit)
+
+@app.get("/api/v3/agent/runs/{run_id}", tags=["SecureOps Agent"])
+def get_agent_run(run_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+    """Retrieves execution details for a specific agent run."""
+    run = db.get_agent_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail=f"Agent run '{run_id}' not found.")
+    return run
+
+@app.get("/api/v3/agent/runs/{run_id}/timeline", tags=["SecureOps Agent"])
+def get_agent_run_timeline(run_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+    """Returns chronological tool call audit logs for a specific run."""
+    return db.get_run_timeline(run_id)
+
+@app.get("/api/v3/agent/proposals", tags=["Remediation Proposals"])
+def list_remediation_proposals(run_id: Optional[str] = Query(None), status: Optional[str] = Query(None), _authorized: bool = Depends(verify_ingest_auth)):
+    """Lists remediation proposals awaiting or having received review."""
+    return db.get_remediation_proposals(run_id=run_id, status=status)
+
+@app.post("/api/v3/agent/proposals/{proposal_id}/approve", tags=["Remediation Proposals"])
+def approve_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={}), _authorized: bool = Depends(verify_ingest_auth)):
+    """Approves a remediation proposal."""
+    approver = payload.get("approver", "secops-reviewer")
+    db.update_proposal_status(proposal_id, "APPROVED", approver=approver)
+    return {"status": "success", "proposal_id": proposal_id, "decision": "APPROVED", "approver": approver}
+
+@app.post("/api/v3/agent/proposals/{proposal_id}/reject", tags=["Remediation Proposals"])
+def reject_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={}), _authorized: bool = Depends(verify_ingest_auth)):
+    """Rejects a remediation proposal."""
+    approver = payload.get("approver", "secops-reviewer")
+    db.update_proposal_status(proposal_id, "REJECTED", approver=approver)
+    return {"status": "success", "proposal_id": proposal_id, "decision": "REJECTED", "approver": approver}
+
+@app.get("/api/v3/security/report", tags=["Security Report"])
+def get_security_report(_authorized: bool = Depends(verify_ingest_auth)):
+    """Generates a comprehensive Markdown security audit report."""
+    overview = get_security_overview()
+    findings = db.get_security_findings(limit=100)
+    proposals = db.get_remediation_proposals(limit=20)
+
+    report_lines = [
+        "# Confluence SecureOps Audit Report",
+        f"**Generated**: {datetime.now(timezone.utc).isoformat()}",
+        f"**Total Findings**: {overview['total_findings']}",
+        "",
+        "## Severity Breakdown",
+        f"- Critical: {overview['by_severity']['CRITICAL']}",
+        f"- High: {overview['by_severity']['HIGH']}",
+        f"- Medium: {overview['by_severity']['MEDIUM']}",
+        f"- Low: {overview['by_severity']['LOW']}",
+        f"- Info: {overview['by_severity']['INFO']}",
+        "",
+        "## Top Detected Security Findings"
+    ]
+    for f in findings[:10]:
+        report_lines.append(f"- **[{f.get('severity')}]** {f.get('title')} (`{f.get('file_path')}:{f.get('line_number')}`)")
+        report_lines.append(f"  *Evidence*: {f.get('evidence', '')[:120]}")
+
+    report_lines.append("")
+    report_lines.append("## Remediation Proposals")
+    for p in proposals[:5]:
+        report_lines.append(f"- Proposal `{p.get('proposal_id')[:8]}`: {p.get('target_file')} [{p.get('status')}]")
+
+    return Response(content="\n".join(report_lines), media_type="text/markdown")
+
 
