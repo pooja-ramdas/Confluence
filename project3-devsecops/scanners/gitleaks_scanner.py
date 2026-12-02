@@ -82,6 +82,7 @@ class GitleaksScanner(BaseScanner):
 
     def scan(self, target_path: str, options: Optional[Dict[str, Any]] = None) -> ScanResult:
         start_time = time.time()
+        cli_error = None if self.cli_path else "Gitleaks CLI is not installed; native secret patterns used."
         target = Path(target_path).resolve()
         if not target.exists():
             return ScanResult(
@@ -94,18 +95,41 @@ class GitleaksScanner(BaseScanner):
 
         # 1. Attempt Gitleaks CLI if available
         if self.cli_path:
+            report_path = None
             try:
                 import tempfile
                 with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_report:
                     report_path = tmp_report.name
 
+                scan_target = target
+                staging = None
+                excludes = (options or {}).get("exclude_dirs", [])
+                if target.is_dir() and excludes:
+                    import tempfile
+                    staging = tempfile.TemporaryDirectory(prefix="secureops-gitleaks-")
+                    ignored = set(excludes) | IGNORE_DIRS
+                    def ignore_dirs(directory, names):
+                        rel = Path(directory).relative_to(target)
+                        return [name for name in names if name in ignored or (rel / name).as_posix() in excludes]
+                    import shutil as _shutil
+                    for child in target.iterdir():
+                        if child.name not in ignored and not child.is_symlink():
+                            dest = Path(staging.name) / child.name
+                            if child.is_dir():
+                                _shutil.copytree(child, dest, symlinks=True, ignore=ignore_dirs)
+                            elif child.is_file():
+                                _shutil.copy2(child, dest)
+                    scan_target = Path(staging.name)
                 cmd = [
-                    self.cli_path, "dir", str(target),
+                    self.cli_path, "dir", str(scan_target),
+                    "--config", str(Path(__file__).resolve().parent.parent / "rules" / "gitleaks.toml"),
                     "--report-path", report_path,
                     "--report-format", "json",
                     "--no-banner", "--exit-code", "0"
                 ]
                 proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"Gitleaks exited with code {proc.returncode}: {proc.stderr[:300]}")
                 
                 findings = []
                 if os.path.exists(report_path) and os.path.getsize(report_path) > 0:
@@ -113,6 +137,10 @@ class GitleaksScanner(BaseScanner):
                         data = json.load(f)
                         for item in data:
                             secret_raw = item.get("Secret", "")
+                            reported_path = Path(item.get("File", ""))
+                            if reported_path.is_absolute():
+                                anchor = scan_target if scan_target.is_dir() else scan_target.parent
+                                reported_path = reported_path.resolve().relative_to(anchor.resolve())
                             findings.append(SecurityFinding(
                                 scanner_name=self.name,
                                 rule_id=item.get("RuleID", "gitleaks.secret"),
@@ -121,27 +149,30 @@ class GitleaksScanner(BaseScanner):
                                 cwe_id="CWE-798: Use of Hard-coded Credentials",
                                 title=f"Secret detected: {item.get('Description', item.get('RuleID', 'Secret'))}",
                                 description=f"Potential secret exposed in {item.get('File')}:{item.get('StartLine')}",
-                                file_path=item.get("File"),
+                                file_path=reported_path.as_posix(),
                                 line_number=item.get("StartLine"),
                                 evidence=f"Matched secret: {redact_secret(secret_raw)}",
                                 remediation="Revoke secret and migrate to secure environment variable store.",
                                 provenance={"scanner": "gitleaks-cli", "rule": item.get("RuleID")}
                             ))
-                try:
-                    os.unlink(report_path)
-                except OSError:
-                    pass
-
                 return ScanResult(
                     scanner_name=self.name,
                     status="SUCCESS",
                     findings=findings,
                     duration_ms=(time.time() - start_time) * 1000,
-                    raw_output=proc.stdout
+                    raw_output=proc.stdout,
+                    execution_mode="cli"
                 )
             except Exception as e:
-                # Log CLI error and fallback to native regex scanner
-                pass
+                cli_error = f"Gitleaks CLI failed; native secret patterns used: {e}"
+            finally:
+                if report_path:
+                    try:
+                        os.unlink(report_path)
+                    except OSError:
+                        pass
+                if 'staging' in locals() and staging:
+                    staging.cleanup()
 
         # 2. Native Pattern Scanner Fallback
         findings: List[SecurityFinding] = []
@@ -150,10 +181,11 @@ class GitleaksScanner(BaseScanner):
             files_to_scan.append(target)
         else:
             for root, dirs, files in os.walk(target):
-                dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
+                ignored = IGNORE_DIRS | set((options or {}).get("exclude_dirs", []))
+                dirs[:] = [d for d in dirs if d not in ignored and d != ".cache"]
                 for file in files:
                     p = Path(root) / file
-                    if p.suffix.lower() not in IGNORE_EXTS:
+                    if not p.is_symlink() and p.suffix.lower() not in IGNORE_EXTS:
                         files_to_scan.append(p)
 
         for filepath in files_to_scan:
@@ -186,7 +218,9 @@ class GitleaksScanner(BaseScanner):
 
         return ScanResult(
             scanner_name=self.name,
-            status="SUCCESS",
+            status="SUCCESS" if self.cli_path and not cli_error else "PARTIAL",
             findings=findings,
-            duration_ms=(time.time() - start_time) * 1000
+            duration_ms=(time.time() - start_time) * 1000,
+            error_message=cli_error,
+            execution_mode="native_fallback"
         )

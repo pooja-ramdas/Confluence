@@ -1,0 +1,18 @@
+title = "Confluence SecureOps rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "confluence-synthetic-aws-key"
+description = "Synthetic AWS access key used only by the SecureOps fixture"
+regex = '''\b(?:A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}\b'''
+secretGroup = 0
+keywords = ["AKIA", "ASIA", "AIDA"]
+
+[[rules]]
+id = "confluence-generic-api-secret"
+description = "Hard-coded API secret"
+regex = '''(?i)(?:api_key|api_secret|secret_key|client_secret)\s*[:=]\s*["']([a-zA-Z0-9_\-]{20,})["']'''
+secretGroup = 1
+keywords = ["api_key", "api_secret", "secret_key", "client_secret"]

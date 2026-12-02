@@ -16,7 +16,8 @@ class ScanResult:
         findings: List[SecurityFinding],
         duration_ms: float = 0.0,
         error_message: Optional[str] = None,
-        raw_output: Optional[str] = None
+        raw_output: Optional[str] = None,
+        execution_mode: str = "cli"
     ):
         self.scanner_name = scanner_name
         self.status = status
@@ -24,6 +25,7 @@ class ScanResult:
         self.duration_ms = duration_ms
         self.error_message = error_message
         self.raw_output = raw_output
+        self.execution_mode = execution_mode
         self.timestamp_utc = datetime.now(timezone.utc).isoformat()
 
     @property
@@ -38,6 +40,7 @@ class ScanResult:
             "duration_ms": round(self.duration_ms, 2),
             "error_message": self.error_message,
             "timestamp_utc": self.timestamp_utc,
+            "execution_mode": self.execution_mode,
         }
 
 class BaseScanner(ABC):

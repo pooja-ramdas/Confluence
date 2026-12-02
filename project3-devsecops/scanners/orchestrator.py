@@ -33,11 +33,13 @@ class ScanOrchestrator:
         raw_findings: List[SecurityFinding] = []
         scanner_statuses: Dict[str, str] = {}
         scanner_errors: Dict[str, str] = {}
+        scanner_details: Dict[str, Dict[str, Any]] = {}
 
         for scanner in self.scanners:
             res = scanner.scan(target_path, options=options)
             results.append(res)
             scanner_statuses[scanner.name] = res.status
+            scanner_details[scanner.name] = res.to_dict()
             if res.error_message:
                 scanner_errors[scanner.name] = res.error_message
             if res.findings:
@@ -84,6 +86,7 @@ class ScanOrchestrator:
             "scanners_executed": list(scanner_statuses.keys()),
             "scanner_statuses": scanner_statuses,
             "scanner_errors": scanner_errors,
+            "scanner_details": scanner_details,
             "total_findings_raw": len(raw_findings),
             "total_findings_deduped": len(deduped_findings),
             "severity_counts": severity_counts,

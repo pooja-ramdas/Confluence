@@ -1,0 +1,41 @@
+rules:
+  - id: c.security.insecure-strcpy
+    languages: [c, cpp]
+    message: Unbounded strcpy can overflow the destination buffer.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-120
+    patterns:
+      - pattern: strcpy($DST, $SRC)
+      - metavariable-regex:
+          metavariable: $SRC
+          regex: ^[A-Za-z_][A-Za-z0-9_]*$
+  - id: c.security.format-string-injection
+    languages: [c, cpp]
+    message: A non-literal format string can permit format string injection.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-134
+    patterns:
+      - pattern: printf($FMT);
+      - metavariable-regex:
+          metavariable: $FMT
+          regex: ^[A-Za-z_][A-Za-z0-9_]*$
+  - id: python.security.shell-injection-os-system
+    languages: [python]
+    message: os.system executes a shell command and may permit command injection.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-78
+    pattern: os.system($CMD)
+  - id: python.security.insecure-eval
+    languages: [python]
+    message: eval executes dynamically supplied code.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-95
+    pattern: eval($CODE)

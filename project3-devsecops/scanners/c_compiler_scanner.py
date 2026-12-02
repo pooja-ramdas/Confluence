@@ -6,6 +6,7 @@ or performs static analysis of dangerous C constructs.
 
 import os
 import re
+import ast
 import shutil
 import subprocess
 import time
@@ -69,16 +70,27 @@ class CCompilerScanner(BaseScanner):
         if target.is_file() and target.suffix in (".c", ".h"):
             c_files.append(target)
         elif target.is_dir():
-            for root, _, files in os.walk(target):
-                if any(x in root for x in [".git", "build", "CMakeFiles"]):
+            for root, dirs, files in os.walk(target):
+                excluded_dirs = set((options or {}).get("exclude_dirs", []))
+                relative_root = Path(root).relative_to(target).as_posix()
+                dirs[:] = [
+                    d for d in dirs
+                    if d not in {".git", ".cache", "build", "CMakeFiles", "node_modules", ".venv"}
+                    and d not in excluded_dirs
+                    and (Path(relative_root) / d).as_posix() not in excluded_dirs
+                ]
+                if any(x in root for x in [".git", ".cache", "build", "CMakeFiles"]):
                     continue
                 for f in files:
                     if f.endswith(".c"):
-                        c_files.append(Path(root) / f)
+                        candidate = Path(root) / f
+                        if not candidate.is_symlink():
+                            c_files.append(candidate)
 
         findings: List[SecurityFinding] = []
 
         # 1. Attempt compiler check with gcc/clang if present
+        compiler_errors = []
         if self.compiler_path and c_files:
             for c_file in c_files:
                 try:
@@ -118,37 +130,72 @@ class CCompilerScanner(BaseScanner):
                                 remediation=f"Fix syntax/compiler diagnostic flagged by {flag_str}.",
                                 provenance={"scanner": "compiler-cli", "tool": self.compiler_path}
                             ))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    compiler_errors.append("{}: {}".format(c_file.name, type(exc).__name__))
 
-        # 2. Native Pattern Fallback for C safety issues if compiler was unavailable or didn't find them
-        if not self.compiler_path or not findings:
-            for c_file in c_files:
-                try:
-                    with open(c_file, "r", encoding="utf-8", errors="ignore") as f:
-                        for line_idx, line in enumerate(f, start=1):
-                            for pattern in C_COMPILER_REGEX_PATTERNS:
-                                if re.search(pattern["source_pattern"], line):
-                                    findings.append(SecurityFinding(
-                                        scanner_name=self.name,
-                                        rule_id=pattern["id"],
-                                        category=pattern["category"],
-                                        severity=pattern["severity"],
-                                        cwe_id=pattern["cwe"],
-                                        title=pattern["title"],
-                                        description=f"Dangerous C pattern in {c_file.name}:{line_idx}",
-                                        file_path=str(c_file.relative_to(target)) if target.is_dir() else str(c_file.name),
-                                        line_number=line_idx,
-                                        evidence=f"Line {line_idx}: {line.strip()}",
-                                        remediation=pattern["remediation"],
-                                        provenance={"scanner": "c_compiler-native", "rule": pattern["id"]}
-                                    ))
-                except Exception:
-                    continue
+        # Always run source-pattern checks as well: compiler diagnostics can vary
+        # by flags/version and must not hide a pre-existing unsafe construct.
+        seen_locations = {(f.file_path, f.line_number, f.category) for f in findings}
+        required_headers = {"malloc": "stdlib.h", "free": "stdlib.h", "exit": "stdlib.h",
+                            "memcpy": "string.h", "strcpy": "string.h", "strlen": "string.h"}
+        for c_file in c_files:
+            try:
+                with open(c_file, "r", encoding="utf-8", errors="ignore") as f:
+                    source_lines = f.readlines()
+                source_text = "".join(source_lines)
+                for line_idx, line in enumerate(source_lines, start=1):
+                        if line.lstrip().startswith(("//", "/*", "*")):
+                            continue
+                        for pattern in C_COMPILER_REGEX_PATTERNS:
+                            call = re.search(pattern["source_pattern"], line)
+                            if not call:
+                                continue
+                            if pattern["id"] == "compiler.warning.implicit-function" and self.compiler_path:
+                                # The real compiler is authoritative for declaration warnings;
+                                # source-only heuristics generate false positives through headers.
+                                continue
+                            if pattern["id"] == "compiler.warning.unbounded-buffer":
+                                constant_copy = re.search(r'\bstrcpy\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*("(?:\\.|[^"\\])*")\s*\)', line)
+                                if constant_copy:
+                                    capacity = re.search(r"\bchar\s+{}\s*\[\s*(\d+)\s*\]".format(re.escape(constant_copy.group(1))), source_text)
+                                    try:
+                                        literal_length = len(ast.literal_eval(constant_copy.group(2)).encode("utf-8"))
+                                    except (ValueError, SyntaxError):
+                                        literal_length = None
+                                    if capacity and literal_length is not None and literal_length < int(capacity.group(1)):
+                                        continue
+                            if pattern["id"] == "compiler.warning.implicit-function":
+                                function = call.group(1)
+                                header = required_headers.get(function)
+                                if header and re.search(r"#\s*include\s*[<\"]{}[>\"]".format(re.escape(header)), source_text):
+                                    continue
+                            location = (str(c_file.relative_to(target)) if target.is_dir() else str(c_file.name), line_idx, pattern["category"])
+                            if location not in seen_locations:
+                                findings.append(SecurityFinding(
+                                    scanner_name=self.name,
+                                    rule_id=pattern["id"],
+                                    category=pattern["category"],
+                                    severity=pattern["severity"],
+                                    cwe_id=pattern["cwe"],
+                                    title=pattern["title"],
+                                    description=f"Dangerous C pattern in {c_file.name}:{line_idx}",
+                                    file_path=location[0],
+                                    line_number=line_idx,
+                                    evidence=f"Line {line_idx}: {line.strip()}",
+                                    remediation=pattern["remediation"],
+                                    provenance={"scanner": "c_compiler-native", "rule": pattern["id"]}
+                                ))
+                                seen_locations.add(location)
+            except Exception:
+                continue
 
+        fallback_used = not self.compiler_path
+        status = "FAILED" if compiler_errors else ("PARTIAL" if fallback_used else "SUCCESS")
         return ScanResult(
             scanner_name=self.name,
-            status="SUCCESS",
+            status=status,
             findings=findings,
-            duration_ms=(time.time() - start_time) * 1000
+            duration_ms=(time.time() - start_time) * 1000,
+            error_message=("; ".join(compiler_errors) if compiler_errors else "Compiler unavailable; native pattern rules used." if fallback_used else None),
+            execution_mode="native_fallback" if fallback_used else ("compiler_cli" if not compiler_errors else "failed")
         )
