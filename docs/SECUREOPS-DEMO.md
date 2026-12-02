@@ -24,3 +24,7 @@ The run database and scanner caches are local execution artifacts and are intent
 ## Separate authorized repository
 
 On 2026-12-02, the CLI scanned a separately initialized local Git repository in READ_ONLY mode (commit `95bdca0fa24fb70bfb06480c04aba9f4cb1fff5e`). Run `612a780b-6909-4cc2-a4ef-affbcaba14a7` completed in 24 seconds with all four scanner tools successful, zero findings, and four audited scanner calls. This also exposed and fixed a clean-scan state-transition defect: a clean scan now passes through TRIAGE and AUDIT before COMPLETED and records the actual repository name and commit SHA.
+
+## Confluence self-scan in CI
+
+GitHub Actions run [46838122927](https://github.com/pooja-ramdas/Confluence/actions/runs/46838122927) completed successfully at commit `31bd312faf88e765aff7db1e076097018943282e`. Semgrep, Gitleaks, Trivy filesystem/dependency scan, and compiler scan all succeeded with zero findings. The CLI agent also completed a READ_ONLY self-scan with four audited scanner calls and recorded the repository SHA. Container Trivy reported 54 HIGH findings; the severity gate passed using 53 exact, expiring exceptions for no-fix Debian package/CVE pairs and runtime verification that setuptools 84.2.1 satisfies the reported fixed version 78.1.1 for the remaining stale base-layer record. The raw findings remain in the uploaded artifact.
