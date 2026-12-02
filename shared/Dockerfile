@@ -4,6 +4,7 @@ WORKDIR /app
 
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get purge -y --auto-remove python3-setuptools \
     && rm -rf /var/lib/apt/lists/*
 
 COPY shared/requirements.txt /app/shared/requirements.txt
