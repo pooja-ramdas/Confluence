@@ -8,7 +8,17 @@ from fastapi.testclient import TestClient
 from shared.api.app import app
 from shared.api.config import settings
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-API-Key": settings.api_auth_token})
+
+def test_v3_sensitive_routes_require_authentication():
+    unauthenticated = TestClient(app)
+    assert unauthenticated.get("/api/v3/security/findings").status_code == 401
+    assert unauthenticated.post("/api/v3/agent/run", json={"target_path": "."}).status_code == 401
+
+def test_v3_authentication_fails_closed_when_unconfigured(monkeypatch):
+    monkeypatch.setattr(settings, "api_auth_token", "")
+    response = client.get("/api/v3/security/findings")
+    assert response.status_code == 503
 
 def test_v3_security_overview():
     resp = client.get("/api/v3/security/overview")
@@ -62,6 +72,7 @@ def test_v3_proposal_approval_and_rejection():
         "status": "PENDING_APPROVAL"
     }
     pid = db.create_remediation_proposal(dummy_prop)
+    assert client.post(f"/api/v3/agent/proposals/{pid}/apply").status_code == 409
 
     # Approve
     appr_resp = client.post(f"/api/v3/agent/proposals/{pid}/approve", json={"approver": "secops-lead"})

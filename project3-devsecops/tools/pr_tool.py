@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from shared.schemas.security import SecurityFinding
+from .security_validator import validate_safe_path
 
 class PRTool:
     def __init__(self, repo_root: str):
@@ -22,15 +23,26 @@ class PRTool:
         Commits changes in the worktree to a remediation branch: remediation/<finding_id[:8]>
         and generates comprehensive PR metadata.
         """
-        branch_name = f"remediation/{finding.finding_id[:8]}"
         wt = Path(worktree_path).resolve()
+        branch_proc = subprocess.run(["git", "branch", "--show-current"], cwd=str(wt),
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
+        branch_name = branch_proc.stdout.strip()
+        if not branch_name:
+            raise RuntimeError("Remediation worktree is detached; refusing to prepare a branch commit")
 
         if not commit_message:
             commit_message = f"fix(security): remediate {finding.rule_id} in {finding.file_path}\n\nAutomated fix for {finding.title} ({finding.cve_id or finding.cwe_id or 'Security Issue'})."
 
-        # Commit changes in worktree
+        # Stage only the approved target file; tests may create ignored/untracked output.
         try:
-            subprocess.run(["git", "add", "."], cwd=str(wt), check=True)
+            target = validate_safe_path(finding.file_path or "", str(wt))
+            relative_target = str(target.relative_to(wt))
+            subprocess.run(["git", "add", "--", relative_target], cwd=str(wt), check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            staged = subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=str(wt), check=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            if set(staged.stdout.splitlines()) != {relative_target}:
+                raise RuntimeError("Staged remediation contains files outside the approved target")
             res = subprocess.run(
                 ["git", "commit", "-m", commit_message],
                 cwd=str(wt), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True

@@ -4,6 +4,8 @@ Thread-safe SQLite database manager with WAL mode, migrations, indexing, and ret
 
 import sqlite3
 import json
+import uuid
+import hashlib
 import logging
 from contextlib import contextmanager
 from pathlib import Path
@@ -741,7 +743,13 @@ class DatabaseManager:
         now = datetime.now(timezone.utc).isoformat()
         records = []
         for f in findings:
-            fingerprint = f.get("fingerprint") or f.get("finding_id")
+            fingerprint = f.get("fingerprint")
+            if not fingerprint:
+                key = "{}:{}:{}:{}:{}".format(
+                    f.get("scanner_name", ""), f.get("rule_id", ""), f.get("file_path") or "",
+                    f.get("line_number") or 0, f.get("cve_id") or "",
+                )
+                fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
             first_detected = f.get("first_detected_utc") or now
             records.append((
                 f.get("finding_id"),
@@ -1019,6 +1027,16 @@ class DatabaseManager:
                 WHERE proposal_id = ?;
             """, (new_status, approver, now if new_status in ("APPROVED", "REJECTED") else None, proposal_id))
             conn.commit()
+
+    def claim_approved_proposal(self, proposal_id: str) -> bool:
+        """Atomically reserves an approved proposal for exactly one executor."""
+        with self.get_connection() as conn:
+            cur = conn.execute(
+                "UPDATE remediation_proposals SET status = 'APPLYING' WHERE proposal_id = ? AND status = 'APPROVED'",
+                (proposal_id,),
+            )
+            conn.commit()
+            return cur.rowcount == 1
 
     def get_remediation_proposals(
         self,

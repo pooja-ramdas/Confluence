@@ -84,3 +84,38 @@ def test_engine_approval_gated_mode_and_proposals():
     assert run_res.findings_count > 0
     assert len(run_res.state_history) >= 3
     assert len(run_res.tool_calls) > 0
+
+def test_security_llm_invalid_output_uses_explicit_fallback(monkeypatch):
+    from shared.ai.llm_adapter import LLMAdapter
+    adapter = LLMAdapter()
+    adapter.provider = "openai"
+    adapter.openai_key = "unit-test-only"
+    monkeypatch.setattr(adapter, "_call_openai", lambda *_: {"likely_cause": "unsupported", "evidence_refs": []})
+    result = adapter.investigate_security_finding({
+        "scanner_name": "semgrep", "rule_id": "c.rule", "file_path": "src/app.c", "line_number": 7,
+        "title": "Unsafe copy", "description": "Bounded test finding", "evidence": "strcpy(dst, src)",
+    }, "line 7: strcpy(dst, src)")
+    assert result["mode"] == "rule_based_fallback"
+    assert result["evidence_refs"][0]["file"] == "src/app.c"
+
+def test_remediation_generator_uses_scanner_fixed_version_and_imports_os(tmp_path):
+    from agent.remediation_generator import RemediationGenerator
+    from shared.schemas.security import SecurityFinding
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("jinja2==3.0.0\njinja2==3.0.0\n", encoding="utf-8")
+    dependency = SecurityFinding(
+        scanner_name="trivy", rule_id="CVE-2024-0000", category="DEPENDENCY_VULNERABILITY",
+        severity="HIGH", title="Vulnerable dependency", description="Test fixture", file_path="requirements.txt",
+        line_number=2, remediation="Upgrade jinja2 to version 3.1.2 or later.", cve_id="CVE-2024-0000",
+    )
+    generated = RemediationGenerator(str(tmp_path)).generate_patch(dependency)
+    assert generated and "-jinja2==3.0.0\n+jinja2>=3.1.2" in generated[0]
+    secret_file = tmp_path / "settings.py"
+    synthetic_value = "not-a-real-secret-" + "value"
+    secret_file.write_text('API_KEY = "{}"\n'.format(synthetic_value), encoding="utf-8")
+    secret = SecurityFinding(
+        scanner_name="gitleaks", rule_id="generic.secret", category="SECRET_LEAK", severity="HIGH",
+        title="Synthetic credential", description="Test fixture", file_path="settings.py", line_number=1,
+    )
+    secret_patch = RemediationGenerator(str(tmp_path)).generate_patch(secret)
+    assert secret_patch and "+import os" in secret_patch[0] and "os.getenv(\"API_KEY\"" in secret_patch[0]

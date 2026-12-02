@@ -18,7 +18,10 @@ def verify_ingest_auth(
     """
     expected = settings.api_auth_token
     if not expected:
-        return True # Auth disabled if token is blank
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API authentication is not configured.",
+        )
 
     token = None
     if api_key:

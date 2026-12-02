@@ -33,6 +33,7 @@ from shared.schemas.agent import AgentRun, AgentMode
 from shared.ai.parser import TraceParser
 from shared.ai.analyzer import DeterministicAnalyzer
 from shared.ai.llm_adapter import LLMAdapter
+from agent.proposal_executor import apply_approved_proposal, ProposalExecutionError
 
 from anomaly_detection.engine import AnomalyEngine
 from reports.generator import ReportGenerator
@@ -586,6 +587,18 @@ def reject_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={})
     approver = payload.get("approver", "secops-reviewer")
     db.update_proposal_status(proposal_id, "REJECTED", approver=approver)
     return {"status": "success", "proposal_id": proposal_id, "decision": "REJECTED", "approver": approver}
+
+@app.post("/api/v3/agent/proposals/{proposal_id}/apply", tags=["Remediation Proposals"])
+def apply_proposal(proposal_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+    """Applies an approved proposal in an isolated worktree and validates before committing."""
+    try:
+        return apply_approved_proposal(str(_repo_root), db, proposal_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProposalExecutionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.get("/api/v3/security/report", tags=["Security Report"])
 def get_security_report(_authorized: bool = Depends(verify_ingest_auth)):

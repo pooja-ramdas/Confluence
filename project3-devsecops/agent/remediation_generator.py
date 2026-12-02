@@ -53,24 +53,25 @@ class RemediationGenerator:
         lines = content.splitlines(keepends=True)
         new_lines = []
         replaced = False
-        fixed_version = "latest"
+        fixed_version = None
 
         # Determine target fixed version from finding evidence or remediation text
-        m_ver = re.search(r">=?([0-9\.]+)", finding.remediation or "")
+        m_ver = re.search(r"(?:version\s+|>=\s*v?)([0-9]+(?:\.[0-9A-Za-z]+)+)", finding.remediation or "", re.IGNORECASE)
         if m_ver:
             fixed_version = m_ver.group(1)
+        if not fixed_version:
+            return None
 
         pkg_name = ""
-        for line in lines:
+        for line_number, line in enumerate(lines, start=1):
             line_str = line.strip()
             # If line is target
-            if finding.line_number and lines.index(line) + 1 == finding.line_number:
+            if finding.line_number and line_number == finding.line_number:
                 m_pkg = re.match(r"^([a-zA-Z0-9_\-\.]+)\s*([=><~]=?)\s*([0-9a-zA-Z\.\-]+)", line_str)
                 if m_pkg:
                     pkg_name = m_pkg.group(1)
                     op = ">="
-                    target_ver = fixed_version if fixed_version != "latest" else "2.0.7"
-                    new_line = f"{pkg_name}>={target_ver}\n"
+                    new_line = f"{pkg_name}>={fixed_version}\n"
                     new_lines.append(new_line)
                     replaced = True
                     continue
@@ -157,6 +158,8 @@ class RemediationGenerator:
                 if m:
                     var_name = m.group(1)
                     indent = line[:m.start()]
+                    if not re.search(r"^\s*(?:import os|from os import)\b", content, re.MULTILINE):
+                        new_lines.append("import os\n")
                     new_line = f'{indent}{var_name} = os.getenv("{var_name.upper()}", "")\n'
                     new_lines.append(new_line)
                     replaced = True
