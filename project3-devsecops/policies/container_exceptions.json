@@ -1,0 +1,322 @@
+{
+  "exceptions": [
+    {
+      "package": "libncursesw6",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2025-69720",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libtinfo6",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2025-69720",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "ncurses-base",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2025-69720",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "ncurses-bin",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2025-69720",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libssl3t64",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-107494",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "openssl",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-107494",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "openssl-provider-legacy",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-107494",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsqlite3-0",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-119373",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsqlite3-0",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-119374",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsqlite3-0",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-119379",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libssl3t64",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-124709",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "openssl",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-124709",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "openssl-provider-legacy",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-124709",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsystemd0",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-16742",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libudev1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-16742",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libacl1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-54369",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "bsdutils",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libblkid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "liblastlog2-2",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libmount1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsmartcols1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libuuid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "login",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "mount",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "util-linux",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-76642",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "bsdutils",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libblkid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "liblastlog2-2",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libmount1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsmartcols1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libuuid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "login",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "mount",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "util-linux",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78408",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "bsdutils",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libblkid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "liblastlog2-2",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libmount1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsmartcols1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libuuid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "login",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "mount",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "util-linux",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78409",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "bsdutils",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libblkid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "liblastlog2-2",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libmount1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libsmartcols1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "libuuid1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "login",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "mount",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "util-linux",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-78410",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "perl-base",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-9538",
+      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    }
+  ]
+}
