@@ -30,6 +30,17 @@ jobs:
           python-version: '3.11'
       - name: Install system scanner prerequisites
         run: sudo apt-get update && sudo apt-get install -y build-essential cmake curl
+      - name: Native build and sanitizer tests
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SANITIZERS=ON -DBUILD_TESTING=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+      - name: Python tests
+        run: |
+          python -m pip install -r shared/requirements.txt
+          python -m pip install 'ruff==0.14.7'
+          python -m pytest -q
+          ruff check --select E9,F63,F7,F82 project3-devsecops shared
       - name: Install pinned security scanners
         shell: bash
         run: |
@@ -45,17 +56,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/trivy_0.76.2_Linux-64bit.tar.gz" -C "$RUNNER_TEMP/secureops-bin" trivy
           echo "$RUNNER_TEMP/secureops-bin" >> "$GITHUB_PATH"
           python -m pip install 'semgrep==1.187.0' 'pip-audit==2.10.1'
-      - name: Native build and sanitizer tests
-        run: |
-          cmake -B build -S . -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_SANITIZERS=ON -DBUILD_TESTING=ON
-          cmake --build build --parallel
-          ctest --test-dir build --output-on-failure
-      - name: Python tests
-        run: |
-          python -m pip install -r shared/requirements.txt
-          python -m pip install 'ruff==0.14.7'
-          python -m pytest -q
-          ruff check --select E9,F63,F7,F82 project3-devsecops shared
+      - name: Real scanner fixture tests
+        env:
+          PYTHONPATH: .:project3-devsecops
+        run: python -m pytest -q project3-devsecops/tests/test_scanners.py
       - name: Generate machine-readable security reports
         env:
           PYTHONPATH: .:project3-devsecops
