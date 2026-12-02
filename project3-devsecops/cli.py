@@ -26,7 +26,7 @@ def main(argv=None):
     result = SecureOpsAgentEngine(str(root), db=Database(str(db_path)), mode=AgentMode(args.mode)).run(
         target_rel_path=args.target, trigger_event="cli"
     )
-    payload = result.dict()
+    payload = result.model_dump() if hasattr(result, "model_dump") else result.dict()
     rendered = json.dumps(payload, indent=2, default=str)
     if args.json_output:
         output = validate_safe_path(args.json_output, str(root))

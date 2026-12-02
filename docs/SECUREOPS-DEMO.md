@@ -20,3 +20,7 @@ Two earlier validation attempts were rejected and rolled back; neither failed pa
 Install the pinned tools documented in [SECUREOPS.md](SECUREOPS.md), then run `python demo/secureops_demo.py` from the repository root. Scanner absence, timeout, invalid output, or incomplete scanning is reported as failure, never as a clean result. For an authorized local checkout, `python project3-devsecops/cli.py --help` documents the read-only default and approval-gated mode.
 
 The run database and scanner caches are local execution artifacts and are intentionally not committed.
+
+## Separate authorized repository
+
+On 2026-12-02, the CLI scanned a separately initialized local Git repository in READ_ONLY mode (commit `95bdca0fa24fb70bfb06480c04aba9f4cb1fff5e`). Run `612a780b-6909-4cc2-a4ef-affbcaba14a7` completed in 24 seconds with all four scanner tools successful, zero findings, and four audited scanner calls. This also exposed and fixed a clean-scan state-transition defect: a clean scan now passes through TRIAGE and AUDIT before COMPLETED and records the actual repository name and commit SHA.

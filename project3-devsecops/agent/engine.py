@@ -5,6 +5,7 @@ TRIGGER -> SCAN -> NORMALIZE -> TRIAGE -> INVESTIGATE -> PLAN -> REMEDIATE -> VA
 """
 
 import os
+import subprocess
 import uuid
 import time
 from pathlib import Path
@@ -64,11 +65,14 @@ class SecureOpsAgentEngine:
         token_usage = 0
         start_time_utc = datetime.now(timezone.utc).isoformat()
         started_monotonic = time.monotonic()
+        repository = Path(self.repo_root).name
+        commit_sha = self._get_commit_sha()
 
         # Initialize AgentRun schema
         agent_run = AgentRun(
             run_id=run_id,
-            repository="Confluence",
+            repository=repository,
+            commit_sha=commit_sha,
             mode=self.mode,
             current_state=state_machine.current_state,
             state_history=[],
@@ -124,6 +128,10 @@ class SecureOpsAgentEngine:
             self._update_run_state(run_id, state_machine, tool_call_count, token_usage)
             deduped_findings: List[SecurityFinding] = scan_res["findings"]
 
+            for finding in deduped_findings:
+                finding.repository = repository
+                finding.commit_sha = commit_sha
+
             # Scanner locations are relative to the scan target; store repository-relative
             # paths so investigation and patch generation resolve the same file.
             for finding in deduped_findings:
@@ -157,9 +165,16 @@ class SecureOpsAgentEngine:
 
             # If no findings detected, conclude successfully
             if not deduped_findings:
+                state_machine.transition_to(AgentState.TRIAGE, "No findings to prioritize")
+                state_machine.transition_to(AgentState.AUDIT, "Persist clean scan and tool audit")
+                self._update_run_state(run_id, state_machine, tool_call_count, token_usage)
                 state_machine.transition_to(AgentState.COMPLETED, "Scan clean. No security findings detected.")
                 agent_run.completed_at_utc = datetime.now(timezone.utc).isoformat()
-                self._update_run_state(run_id, state_machine, tool_call_count, token_usage)
+                agent_run.current_state = state_machine.current_state
+                agent_run.state_history = state_machine.history
+                agent_run.tool_calls = tool_call_audits
+                agent_run.tool_call_count = tool_call_count
+                self._update_run_state(run_id, state_machine, tool_call_count, token_usage, completed=True)
                 return agent_run
 
             # 3. NORMALIZE -> TRIAGE
@@ -362,6 +377,19 @@ class SecureOpsAgentEngine:
 
         self._update_run_state(run_id, state_machine, tool_call_count, token_usage, completed=True)
         return agent_run
+
+    def _get_commit_sha(self) -> str:
+        result = subprocess.run(
+            ["git", "-C", self.repo_root, "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        commit_sha = result.stdout.strip()
+        if len(commit_sha) not in (40, 64) or any(char not in "0123456789abcdef" for char in commit_sha.lower()):
+            raise RuntimeError("Repository HEAD did not resolve to a valid commit SHA")
+        return commit_sha
 
     def _update_run_state(
         self,

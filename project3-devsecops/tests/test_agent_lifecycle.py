@@ -71,6 +71,30 @@ def test_engine_read_only_mode():
     # In READ_ONLY mode, no proposals should be applied
     assert all(p.status != "APPLIED" for p in run_res.proposals)
 
+
+def test_clean_scan_completes_after_auditing_and_records_repository_sha(monkeypatch, tmp_path):
+    from shared.database.db import Database
+
+    db = Database(str(tmp_path / "clean-run.db"))
+    engine = SecureOpsAgentEngine(str(REPO_ROOT), db=db, mode=AgentMode.READ_ONLY)
+    scanner_names = ("semgrep", "gitleaks", "trivy", "c_compiler")
+    monkeypatch.setattr(engine.orchestrator, "run_all", lambda *_args, **_kwargs: {
+        "status": "SUCCESS",
+        "scanner_errors": {},
+        "scanner_details": {
+            name: {"findings_count": 0, "execution_mode": "test", "status": "SUCCESS", "duration_ms": 1}
+            for name in scanner_names
+        },
+        "findings": [],
+    })
+
+    result = engine.run()
+
+    assert result.current_state == AgentState.COMPLETED
+    assert [transition.to_state for transition in result.state_history][-3:] == ["TRIAGE", "AUDIT", "COMPLETED"]
+    assert result.repository == REPO_ROOT.name
+    assert len(result.commit_sha) in (40, 64)
+
 def test_engine_approval_gated_mode_and_proposals():
     db = DatabaseManager(TEST_DB_PATH)
     engine = SecureOpsAgentEngine(
