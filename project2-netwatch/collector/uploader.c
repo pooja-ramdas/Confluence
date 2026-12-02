@@ -12,9 +12,11 @@
 #include <netdb.h>
 #include <fcntl.h>
 #include <time.h>
+#include <stdint.h>
 #include "uploader.h"
 
 #define DEFAULT_MAX_BUFFER 100
+#define MAX_BUFFER_RECORDS 10000
 #define BUFFER_MEM_LIMIT (1024 * 1024) /* 1MB */
 
 struct nw_uploader {
@@ -35,6 +37,9 @@ nw_uploader_t *uploader_init(const nw_uploader_config_t *cfg) {
     }
     if (up->config.max_buffer_records <= 0) {
         up->config.max_buffer_records = DEFAULT_MAX_BUFFER;
+    }
+    if (up->config.max_buffer_records > MAX_BUFFER_RECORDS) {
+        up->config.max_buffer_records = MAX_BUFFER_RECORDS;
     }
     up->capacity = up->config.max_buffer_records;
     up->records = (char **)calloc(up->capacity, sizeof(char *));
@@ -69,7 +74,8 @@ static int parse_url(const char *url, char *host, int *port, char *path) {
     } else {
         strncpy(host_port, p, sizeof(host_port) - 1);
         host_port[sizeof(host_port) - 1] = '\0';
-        strcpy(path, "/");
+        path[0] = '/';
+        path[1] = '\0';
     }
 
     char *colon = strchr(host_port, ':');
@@ -163,13 +169,22 @@ static void write_offline(nw_uploader_t *up, const char *data) {
 int uploader_flush(nw_uploader_t *up) {
     if (!up || up->record_count == 0) return 0;
 
-    int total_chars = 2; /* "[\n" */
+    size_t total_chars = 4; /* opening and closing delimiters plus terminator space */
     for (int i = 0; i < up->record_count; i++) {
-        total_chars += strlen(up->records[i]) + 2; /* "line,\n" */
+        size_t record_length = strlen(up->records[i]);
+        if (record_length > SIZE_MAX - total_chars - 2) {
+            for (int j = 0; j < up->record_count; j++) {
+                write_offline(up, up->records[j]);
+                free(up->records[j]);
+            }
+            up->record_count = 0;
+            up->current_bytes = 0;
+            return -1;
+        }
+        total_chars += record_length + 2; /* record and separator */
     }
-    total_chars += 2; /* "]\n" */
 
-    char *json_array = (char *)malloc(total_chars + 16);
+    char *json_array = (char *)malloc(total_chars + 1);
     if (!json_array) {
         for (int i = 0; i < up->record_count; i++) {
             write_offline(up, up->records[i]);
@@ -180,16 +195,22 @@ int uploader_flush(nw_uploader_t *up) {
         return -1;
     }
 
-    strcpy(json_array, "[\n");
+    size_t used = 0;
+    memcpy(json_array + used, "[\n", 2);
+    used += 2;
     for (int i = 0; i < up->record_count; i++) {
-        strcat(json_array, up->records[i]);
+        size_t record_length = strlen(up->records[i]);
+        memcpy(json_array + used, up->records[i], record_length);
+        used += record_length;
         if (i < up->record_count - 1) {
-            strcat(json_array, ",\n");
+            memcpy(json_array + used, ",\n", 2);
+            used += 2;
         } else {
-            strcat(json_array, "\n");
+            json_array[used++] = '\n';
         }
     }
-    strcat(json_array, "]");
+    json_array[used++] = ']';
+    json_array[used] = '\0';
 
     int success = -1;
     if (up->config.backend_url[0] != '\0') {
@@ -227,6 +248,17 @@ int uploader_push_json(nw_uploader_t *up, const char *json_line) {
     if (!up || !json_line) return -1;
 
     size_t len = strlen(json_line);
+    if (len > BUFFER_MEM_LIMIT) {
+        if (up->offline_fp) {
+            write_offline(up, json_line);
+            write_offline(up, "\n");
+            return 0;
+        }
+        return -1;
+    }
+    if (up->record_count > 0 && len > BUFFER_MEM_LIMIT - up->current_bytes) {
+        uploader_flush(up);
+    }
     char *copy = strdup(json_line);
     if (!copy) return -1;
 
