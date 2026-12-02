@@ -1,6 +1,13 @@
 {
   "exceptions": [
     {
+      "package": "setuptools",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2025-47273",
+      "minimum_runtime_version": "78.1.1",
+      "rationale": "Trivy detects setuptools 70.3.0 in a lower Python base-image layer. The final runtime installs setuptools 84.2.1; CI records and validates the installed runtime version against Trivy's fixed version while retaining the layer finding in the report. Remove this exception when the base image no longer carries the stale layer metadata."
+    },
+    {
       "package": "libncursesw6",
       "expires": "2027-02-01",
       "vulnerability_id": "CVE-2025-69720",

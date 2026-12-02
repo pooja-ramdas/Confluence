@@ -10,7 +10,7 @@ The security workflow blocks on any Gitleaks finding, any CRITICAL/HIGH finding 
 
 READ_ONLY is the default CLI mode. APPROVAL_GATED runs may create proposals, but cannot apply them until an authenticated reviewer approves them. Application occurs in an isolated Git worktree and requires passing tests, complete rescans, and removal of the target finding. Failed validation rolls back the worktree. The agent never merges. High-risk findings, secrets, workflow/permission changes, deployments, and merges require human approval.
 
-The current container report has exact package/CVE exceptions for Debian 13 findings with no fixed version reported by Trivy. They expire on 2027-02-01 and remain visible in the JSON artifact. The gate requires exact package and CVE matches, rejects any finding with a published fix, and fails for expired or stale entries. New exceptions require documented justification and an expiration date.
+The current container report has exact package/CVE exceptions for Debian 13 findings with no fixed version reported by Trivy. They expire on 2027-02-01 and remain visible in the JSON artifact. A stale setuptools finding in the base image has an exception only when CI separately verifies the final runtime's installed version is at least Trivy's fixed version. The gate requires exact package and CVE matches, rejects fixable findings without runtime proof, and fails for expired or stale entries. New exceptions require documented justification and an expiration date.
 
 ## Untrusted pull requests
 

@@ -8,10 +8,18 @@ from pathlib import Path
 from typing import List, Optional
 
 
-def evaluate(report_path: Path, exceptions_path: Path, today: Optional[date] = None) -> List[str]:
+def evaluate(
+    report_path: Path,
+    exceptions_path: Path,
+    today: Optional[date] = None,
+    runtime_inventory_path: Optional[Path] = None,
+) -> List[str]:
     today = today or datetime.now(timezone.utc).date()
     report = json.loads(report_path.read_text(encoding="utf-8"))
     policy = json.loads(exceptions_path.read_text(encoding="utf-8"))
+    runtime_packages = {}
+    if runtime_inventory_path:
+        runtime_packages = json.loads(runtime_inventory_path.read_text(encoding="utf-8")).get("packages", {})
     exceptions = {}
     errors = []
     for item in policy.get("exceptions", []):
@@ -34,8 +42,20 @@ def evaluate(report_path: Path, exceptions_path: Path, today: Optional[date] = N
                 continue
             key = (finding.get("VulnerabilityID"), finding.get("PkgName"))
             exception = exceptions.get(key)
-            if finding.get("FixedVersion"):
-                errors.append(f"fix available for {key}: {finding['FixedVersion']}")
+            fixed_version = finding.get("FixedVersion")
+            runtime_version = runtime_packages.get(key[1], "")
+            runtime_is_fixed = False
+            if fixed_version and runtime_version:
+                try:
+                    runtime_is_fixed = tuple(map(int, runtime_version.split("."))) >= tuple(map(int, fixed_version.split(".")))
+                except ValueError:
+                    runtime_is_fixed = False
+            if fixed_version and not (
+                exception
+                and exception.get("minimum_runtime_version") == fixed_version
+                and runtime_is_fixed
+            ):
+                errors.append(f"fix available for {key}: {fixed_version}")
             elif exception and exception["expiry"] > today:
                 exception["used"] = True
             else:
@@ -50,13 +70,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--exceptions", type=Path, required=True)
+    parser.add_argument("--runtime-inventory", type=Path, required=True)
     args = parser.parse_args()
-    errors = evaluate(args.report, args.exceptions)
+    errors = evaluate(args.report, args.exceptions, runtime_inventory_path=args.runtime_inventory)
     if errors:
         print("Container security gate failed:")
         print("\n".join(f"- {error}" for error in errors))
         return 1
-    print("Container security gate passed; every HIGH/CRITICAL finding is covered by an active exact-package exception.")
+    print("Container security gate passed; HIGH/CRITICAL findings are excepted or verified fixed in the runtime.")
     return 0
 
 
