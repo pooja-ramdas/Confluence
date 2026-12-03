@@ -64,7 +64,7 @@ if (-not $ForceNative) {
             if ($LASTEXITCODE -eq 0) {
                 try {
                     Wait-Http 'http://127.0.0.1:8000/ready' | Out-Null
-                    Invoke-WebRequest 'http://127.0.0.1:8080' -TimeoutSec 5 | Out-Null
+                    Invoke-WebRequest 'http://127.0.0.1:8080' -TimeoutSec 5 -UseBasicParsing | Out-Null
                     Set-Content -LiteralPath (Join-Path $runtime 'services.json') -Value (@{mode='docker';started_utc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json)
                     Write-Output 'Confluence is healthy (Docker Compose). Frontend: http://localhost:8080  Backend: http://localhost:8000'
                     return
@@ -84,13 +84,19 @@ foreach ($port in @(8000, 8080)) {
 $python = (Get-Command python.exe -ErrorAction Stop).Source
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
-& $python -c 'import fastapi, uvicorn; print("Python API dependencies: ready")'
+& $python -c 'import fastapi, uvicorn'
 if ($LASTEXITCODE -ne 0) { throw 'FastAPI/Uvicorn are missing. Install the existing shared/requirements.txt into this Python environment, then retry.' }
+Write-Output 'Python API dependencies: ready'
 Push-Location (Join-Path $root 'dashboard/frontend')
 try {
     $buildLog = Join-Path $runtime 'frontend-build.log'
-    & $npm run build *> $buildLog
-    if ($LASTEXITCODE -ne 0) { Get-Content $buildLog -Tail 30; throw "Frontend build failed; full output: $buildLog" }
+    $buildErr = Join-Path $runtime 'frontend-build.err.log'
+    $build = Start-Process -FilePath $npm -ArgumentList @('run','build') -WorkingDirectory (Join-Path $root 'dashboard/frontend') -Wait -PassThru -RedirectStandardOutput $buildLog -RedirectStandardError $buildErr
+    if ($build.ExitCode -ne 0) {
+        Get-Content $buildLog -Tail 20
+        Get-Content $buildErr -Tail 20
+        throw "Frontend build failed with exit code $($build.ExitCode); logs: $buildLog and $buildErr"
+    }
 } finally { Pop-Location }
 
 $backendOut = Join-Path $runtime 'backend.out.log'
@@ -113,9 +119,10 @@ Set-Content -LiteralPath (Join-Path $runtime 'services.json') -Value ($state | C
 try {
     $health = Wait-Http 'http://127.0.0.1:8000/health'
     $ready = Wait-Http 'http://127.0.0.1:8000/ready'
-    Invoke-WebRequest 'http://127.0.0.1:8080' -TimeoutSec 5 | Out-Null
+    Invoke-WebRequest 'http://127.0.0.1:8080' -TimeoutSec 5 -UseBasicParsing | Out-Null
     Write-Output "Confluence is healthy (Windows-native fallback). Frontend: http://localhost:8080  Backend: http://localhost:8000  API: $($health.status)  Database: $($ready.database)"
 } catch {
+    $startupError = $_.Exception.Message
     & (Join-Path $PSScriptRoot 'stop.ps1')
-    throw "Application did not become healthy: $($_.Exception.Message)"
+    throw "Application did not become healthy: $startupError"
 }
