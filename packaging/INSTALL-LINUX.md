@@ -5,8 +5,11 @@ The current prerelease targets glibc-based x86-64 Linux systems (including Ubunt
 ## Install
 
 ```sh
-tar -xzf confluence-linux-x86_64-vX.Y.Z.tar.gz
-cd confluence-vX.Y.Z
+curl -fL -o confluence-linux-x86_64-v1.0.0-rc.2.tar.gz https://github.com/pooja-ramdas/Confluence/releases/download/v1.0.0-rc.2/confluence-linux-x86_64-v1.0.0-rc.2.tar.gz
+curl -fL -o SHA256SUMS https://github.com/pooja-ramdas/Confluence/releases/download/v1.0.0-rc.2/SHA256SUMS
+grep 'confluence-linux-x86_64-v1.0.0-rc.2.tar.gz$' SHA256SUMS | sha256sum --check -
+tar -xzf confluence-linux-x86_64-v1.0.0-rc.2.tar.gz
+cd confluence-v1.0.0-rc.2
 sudo install -Dm755 lib/libcalltrace.so /usr/local/lib/libcalltrace.so
 sudo install -Dm644 lib/libcalltrace.a /usr/local/lib/libcalltrace.a
 sudo install -Dm644 include/calltrace/calltrace.h /usr/local/include/calltrace/calltrace.h
