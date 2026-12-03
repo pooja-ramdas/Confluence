@@ -1,0 +1,33 @@
+# Creating this Blueprint provisions a paid 1 CPU/2 GB web service and persistent disk.
+# Do not apply without explicit budget approval. Free disks are ephemeral.
+services:
+  - type: web
+    name: confluence-api
+    runtime: docker
+    plan: 1c-2g
+    region: singapore
+    dockerfilePath: ./shared/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    maxShutdownDelaySeconds: 90
+    disk:
+      name: confluence-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        value: sqlite:////data/confluence.db
+      - key: DB_RETENTION_DAYS
+        value: "14"
+      - key: DB_MAX_EVENTS
+        value: "500000"
+      - key: API_AUTH_TOKEN
+        generateValue: true
+      - key: ADMIN_AUTH_TOKEN
+        generateValue: true
+      - key: LLM_PROVIDER
+        value: offline
+      - key: CONFLUENCE_CORS_ORIGINS
+        sync: false

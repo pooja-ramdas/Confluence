@@ -1,0 +1,83 @@
+name: Confluence native release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build, test, and stage native components
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          stage="$RUNNER_TEMP/confluence-$version"
+          cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake --build build-release --parallel
+          ctest --test-dir build-release --output-on-failure
+          cmake --install build-release --prefix "$stage"
+          mkdir -p "$stage/share/confluence/examples/calltrace" "$stage/share/confluence/examples/third-party"
+          cp project1-calltrace/examples/consumer_linked.c project1-calltrace/examples/consumer_dlopen.c "$stage/share/confluence/examples/calltrace/"
+          cp demo/sample_c_app/main.c "$stage/share/confluence/examples/third-party/"
+          cp README.md LICENSE packaging/INSTALL-LINUX.md "$stage/share/confluence/"
+          cat > "$stage/share/confluence/release-metadata.json" <<EOF
+          {"version":"$version","git_commit":"$GITHUB_SHA","target":"linux-x86_64","architecture":"x86_64"}
+          EOF
+          tar -C "$RUNNER_TEMP" -czf "confluence-linux-x86_64-$version.tar.gz" "confluence-$version"
+          # Verify an independent consumer can use the packaged shared library and header.
+          consumer="$RUNNER_TEMP/consumer-check"
+          mkdir -p "$consumer"
+          tar -xzf "confluence-linux-x86_64-$version.tar.gz" -C "$consumer"
+          unpacked="$consumer/confluence-$version"
+          libdir="$(dirname "$(find "$unpacked" -type f -name libcalltrace.so -print -quit)")"
+          gcc -Wall -Wextra -Werror -I"$unpacked/include" \
+            "$unpacked/share/confluence/examples/calltrace/consumer_linked.c" \
+            -L"$libdir" -Wl,-rpath,"$libdir" -lcalltrace -pthread -o "$consumer/consumer-linked"
+          (cd "$consumer" && "$consumer/consumer-linked")
+          gcc -Wall -Wextra -Werror -I"$unpacked/include" \
+            "$unpacked/share/confluence/examples/calltrace/consumer_dlopen.c" -ldl -o "$consumer/consumer-dlopen"
+          (cd "$consumer" && "$consumer/consumer-dlopen" "$libdir/libcalltrace.so")
+          "$unpacked/bin/netwatch" --help
+      - name: Create source archive and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          git archive --format=tar.gz --prefix="confluence-source-$version/" "$GITHUB_SHA" > "confluence-source-$version.tar.gz"
+          sha256sum "confluence-linux-x86_64-$version.tar.gz" "confluence-source-$version.tar.gz" > SHA256SUMS
+          printf 'Confluence native release %s\n\nPlatform: Linux x86-64.\nThe package includes shared/static CallTrace-C libraries, public header, ct_diag, NetWatch, examples, instructions, metadata, and license.\n' "$version" > RELEASE-NOTES.md
+      - name: Preserve verified build artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: confluence-linux-x86_64-${{ github.ref_name }}
+          path: |
+            confluence-linux-x86_64-${{ github.ref_name }}.tar.gz
+            confluence-source-${{ github.ref_name }}.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish prerelease or release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            gh release create "$GITHUB_REF_NAME" \
+              "confluence-linux-x86_64-$GITHUB_REF_NAME.tar.gz" \
+              "confluence-source-$GITHUB_REF_NAME.tar.gz" SHA256SUMS \
+              --verify-tag --prerelease --title "Confluence $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "confluence-linux-x86_64-$GITHUB_REF_NAME.tar.gz" \
+              "confluence-source-$GITHUB_REF_NAME.tar.gz" SHA256SUMS \
+              --verify-tag --title "Confluence $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md
+          fi

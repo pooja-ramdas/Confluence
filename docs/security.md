@@ -1,0 +1,24 @@
+# Security model and review
+
+## Authorization
+
+- Anonymous API access is limited to health/readiness, aggregate SecureOps counts, and read-only recorded views.
+- Telemetry ingestion and replay initiation use `API_AUTH_TOKEN`.
+- SecureOps findings/evidence, agent runs, proposals, decisions, application, and audit reports require a distinct `ADMIN_AUTH_TOKEN`. The API fails closed if missing or equal to the ingestion token; comparison uses `hmac.compare_digest`.
+- The UI keeps the operator token in JavaScript memory only. Never put tokens, LLM keys, or GitHub credentials into `VITE_*` variables.
+- Docker/Render secrets are supplied at runtime. `.env` is ignored; use separate, high-entropy secrets.
+
+## Agent boundaries
+
+The SecureOps loop has bounded transitions, calls, retries, and scanner timeouts. Its tools constrain paths to the authorized repository; scanner output, issue text, and repository files are treated as untrusted. High-risk remediation requires approval, validation, and rescan; the agent cannot merge or deploy. GitHub Actions run security scanning with read-only repository permissions except the tag-only release workflow's `contents: write` permission.
+
+## Data and public demo
+
+Public demonstration values are historical and marked as DEMO/replay. The Task 2 fixture executes a bounded workload but uses its explicitly scripted sample series. Do not ingest private source, host identifiers, or secrets into a public demo backend. Cisco replay is historical; it is never labeled as live.
+
+## Exceptions and unresolved limits
+
+- `project3-devsecops/policies/container_exceptions.json` contains expiring, exact package/CVE exceptions for unfixed base-image HIGH findings; entries remain visible in scan reports and expire 2027-02-01.
+- No Render/Vercel project is connected, and no public deployment exists yet. Render persistent storage requires a paid service; no purchase was made.
+- No AI provider or GitHub remediation credential is available here. AI mode remains offline/rule-based; no API key is claimed.
+- Run Semgrep, Gitleaks, Trivy, dependency audits, and the security gate through the pinned `security.yml` workflow. Its results attach to each CI/release run; do not treat absent scanner results as clean.
