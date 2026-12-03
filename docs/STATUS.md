@@ -1,5 +1,12 @@
 # Confluence Project Status
 
+## Local recovery checkpoint — 2026-12-03
+- Actual cause: the earlier `Wsl/E_ACCESSDENIED` came from Codex's restricted runner; host-level WSL inspection succeeded and shows WSL 2 with `ConfluenceLinux` and `docker-desktop` registered (both stopped). The current user is not an administrator; `com.docker.service` is stopped (Manual), and starting it fails with “Cannot open service”. The Linux engine pipe is consequently unavailable. No distribution, Docker installation, volume, or database was reset or removed. D: had 90.8 GB free.
+- Restored the application using the required Windows-native fallback. The existing root `confluence.db` was reused. The local ignored `.env` now contains a generated persistent `API_AUTH_TOKEN`; do not commit or publish it. Frontend binds to `127.0.0.1:8080`, backend to `127.0.0.1:8000`; live Linux-native collection is unavailable in this mode, while stored trace/NetWatch/SecureOps records remain accessible.
+- Added `scripts/start.ps1`, `scripts/stop.ps1`, and `scripts/status.ps1`. Start prefers healthy Compose and falls back to native services; stop preserves Compose volumes and local databases. Run `powershell -ExecutionPolicy Bypass -File scripts/start.ps1`; status with `powershell -ExecutionPolicy Bypass -File scripts/status.ps1`; stop with `powershell -ExecutionPolicy Bypass -File scripts/stop.ps1`.
+- Verified after a stop/restart: frontend HTTP 200 at `http://localhost:8080`, FastAPI `/health` healthy, `/ready` database connected, existing trace/NetWatch/SecureOps API data returned (17 trace sessions, 2 DEMO NetWatch sessions, 80 aggregate security findings), CORS allows the UI origin, and existing trace report HTML returned HTTP 200. Browser rendered the landing page and CallTrace-C, NetWatch AI, SecureOps Agent, and Reports routes.
+- Docker remains unavailable until an administrator starts the existing Docker service; minimum action in an elevated PowerShell: `Start-Service -Name com.docker.service`, then open Docker Desktop. Do not reset WSL or Docker data.
+
 ## Overview
 - **Project Name**: Confluence
 - **Repository**: https://github.com/pooja-ramdas/Confluence.git

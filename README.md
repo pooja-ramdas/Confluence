@@ -9,6 +9,10 @@ Confluence is an engineering console for runtime diagnostics, network observabil
 
 ## Local startup
 
+### Windows startup (Docker or native fallback)
+
+From the repository root, run `powershell -ExecutionPolicy Bypass -File scripts/start.ps1`. It uses Docker Compose when the Linux engine is available; otherwise it builds and starts FastAPI plus the React production preview on loopback (`http://localhost:8080`, API `http://localhost:8000`). The first run creates a private, ignored `.env` token only if none exists and reuses the existing root `confluence.db`. Use `scripts/status.ps1` to check health and `scripts/stop.ps1` to stop only Confluence services. The native fallback uses the existing Windows Python and Node dependencies; live Linux-native collection is unavailable in that mode.
+
 ### Run the integrated platform
 
 Requirements: Docker Compose v2. Set a local backend token (never commit it) and start both services:

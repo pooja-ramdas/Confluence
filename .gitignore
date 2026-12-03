@@ -55,6 +55,7 @@ dist/
 *.db-wal
 *.db-shm
 *.log
+.runtime/
 traces/*.jsonl
 scratch/
 .secureops-worktrees/
