@@ -18,7 +18,8 @@ function Wait-Http([string]$Url, [int]$Seconds = 30) {
 
 function Get-OrCreateSecret([string]$Name) {
     $secret = [Environment]::GetEnvironmentVariable($Name)
-    $lines = if (Test-Path $envFile) { @(Get-Content -LiteralPath $envFile) } else { @() }
+    $lines = @()
+    if (Test-Path $envFile) { $lines = @(Get-Content -LiteralPath $envFile) }
     if (-not $secret) {
         $line = $lines | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
         if ($line) { $secret = $line.Substring($Name.Length + 1).Trim().Trim('"').Trim("'") }
@@ -33,7 +34,7 @@ function Get-OrCreateSecret([string]$Name) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "^$Name=") { $lines[$i] = "$Name=$secret"; $found = $true }
     }
-    if (-not $found) { $lines += "$Name=$secret" }
+    if (-not $found) { $lines = @($lines) + @("$Name=$secret") }
     Set-Content -LiteralPath $envFile -Value $lines
     [Environment]::SetEnvironmentVariable($Name, $secret, 'Process')
 }
