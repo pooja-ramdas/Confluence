@@ -12,7 +12,7 @@
 - Added a bounded historical demo initializer for sanitized Task 1 traces. It does not synthesize findings or telemetry. Task 2 and Cisco telemetry remain empty until the authorized backend has ingested a real run/replay.
 - Added frontend Docker image and Compose service; removed the checked-in API token from Compose and the uploader's default. Compose requires `API_AUTH_TOKEN`; CORS origins are configurable.
 - Checks: frontend typecheck, lint, Vitest (3 tests), and production build pass; selected Task 1/2 regression suites pass (20 tests); changed Python modules compile; Compose config validates when a token is supplied.
-- Environment limits: Docker daemon is not available (`dockerDesktopLinuxEngine` pipe missing). The local browser preview raised a Windows Firewall permission prompt; I left that system security prompt untouched, so rendered route/responsive checks remain unverified. `shared/tests/test_api.py` still hangs in this Windows Python 3.8.2/TestClient environment (recorded previously), so HTTP report route tests remain unrun. Elevated `npm audit` completed with 0 vulnerabilities. Remote CI/push status remains to be checked.
+- Environment limits: Docker daemon is not available (`dockerDesktopLinuxEngine` pipe missing). The local browser preview raised a Windows Firewall permission prompt; I left that system security prompt untouched, so rendered route/responsive checks remain unverified. `shared/tests/test_api.py` still hangs in this Windows Python 3.8.2/TestClient environment (recorded previously), so HTTP report route tests remain unrun. Elevated `npm audit` completed with 0 vulnerabilities. Commits `321067b`, `bac0f8f`, and `bcee528` were pushed to `main`; both GitHub Actions workflows completed successfully for `bcee528`.
 
 ---
 
