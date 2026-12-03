@@ -5,6 +5,10 @@
 
 Confluence is an engineering console for runtime diagnostics, network observability, and approval-gated DevSecOps automation. The React dashboard reads actual FastAPI data and labels each source scope.
 
+Architecture and operating details: [architecture](docs/architecture.md) · [API reference](docs/api-reference.md) · [deployment](docs/deployment.md) · [evaluation](docs/evaluation.md) · [security](docs/security.md) · [demo guide](docs/demo-guide.md) · [current status](docs/STATUS.md).
+
+No public deployment or native release is published yet. See [deployment status and prerequisites](docs/deployment.md); the Render configuration provisions paid compute and persistent storage and must not be applied without budget approval.
+
 ---
 
 ## Local startup
@@ -15,14 +19,15 @@ From the repository root, run `powershell -ExecutionPolicy Bypass -File scripts/
 
 ### Run the integrated platform
 
-Requirements: Docker Compose v2. Set a local backend token (never commit it) and start both services:
+Requirements: Docker Compose v2. Set separate ingestion and operator tokens (never commit them) and start both services:
 
 ```powershell
 $env:API_AUTH_TOKEN = (& python -c "import secrets; print(secrets.token_urlsafe(32))").Trim()
+$env:ADMIN_AUTH_TOKEN = (& python -c "import secrets; print(secrets.token_urlsafe(32))").Trim()
 docker compose up --build -d
 ```
 
-Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/docs>. To load safe demos, run `python scripts/seed_safe_demo.py` with the same `API_AUTH_TOKEN` and a reachable backend. It uploads sanitized checked-in Task 1 traces and executes a bounded Task 2 CPU/memory/disk workload. The Task 2 metric series is scripted by the existing demo harness (including its declared anomaly values), labeled as demonstration data in the API and UI, and never presented as sensor output. NetWatch Demo scope provides bounded timestamp replay. The script is opt-in and idempotent for initialized sessions.
+Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/docs>. Keep the collector `API_AUTH_TOKEN` separate from the operator-only `ADMIN_AUTH_TOKEN`. To load safe demos, run `python scripts/seed_safe_demo.py` with `API_AUTH_TOKEN` and a reachable backend. It uploads sanitized checked-in Task 1 traces and executes a bounded Task 2 CPU/memory/disk workload. The Task 2 metric series is scripted by the existing demo harness (including its declared anomaly values), labeled as demonstration data in the API and UI, and never presented as sensor output. NetWatch Demo scope provides bounded timestamp replay. The script is opt-in and idempotent for initialized sessions.
 
 For frontend development: `cd dashboard/frontend; npm ci; npm run dev`. See [dashboard/frontend/README.md](dashboard/frontend/README.md).
 

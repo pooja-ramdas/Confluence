@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       API_AUTH_TOKEN: confluence-ci-only-test-token
+      ADMIN_AUTH_TOKEN: confluence-ci-only-admin-test-token
     permissions:
       contents: read
     steps:
@@ -69,6 +70,7 @@ jobs:
           pip-audit -r shared/requirements.txt --format json --output security-reports/pip-audit.json
           python project3-devsecops/report.py --repo "$GITHUB_WORKSPACE" --output security-reports/scanners.json
           docker build --tag confluence-api:ci --file shared/Dockerfile .
+          docker run --rm -e API_AUTH_TOKEN=ci-ingest-token -e ADMIN_AUTH_TOKEN=ci-admin-token -e DATABASE_URL=sqlite:////tmp/confluence-smoke.db confluence-api:ci python -c 'from shared.api.app import app; from shared.api.config import settings; assert settings.api_auth_token != settings.admin_auth_token; print(app.title)'
           docker run --rm confluence-api:ci python -c 'import importlib.metadata,json; print(json.dumps({"packages":{"setuptools":importlib.metadata.version("setuptools")}}))' > security-reports/runtime-python-packages.json
           trivy image --format json --output security-reports/trivy-image.json --exit-code 0 --severity CRITICAL,HIGH confluence-api:ci
           python project3-devsecops/security_gate.py --report security-reports/trivy-image.json --exceptions project3-devsecops/policies/container_exceptions.json --runtime-inventory security-reports/runtime-python-packages.json

@@ -16,21 +16,39 @@ function Wait-Http([string]$Url, [int]$Seconds = 30) {
     throw "Health check timed out: $Url"
 }
 
+function Get-OrCreateSecret([string]$Name) {
+    $secret = [Environment]::GetEnvironmentVariable($Name)
+    $lines = if (Test-Path $envFile) { @(Get-Content -LiteralPath $envFile) } else { @() }
+    if (-not $secret) {
+        $line = $lines | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
+        if ($line) { $secret = $line.Substring($Name.Length + 1).Trim().Trim('"').Trim("'") }
+    }
+    if (-not $secret) {
+        $bytes = New-Object byte[] 32
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        $rng.GetBytes($bytes); $rng.Dispose()
+        $secret = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    }
+    $found = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match "^$Name=") { $lines[$i] = "$Name=$secret"; $found = $true }
+    }
+    if (-not $found) { $lines += "$Name=$secret" }
+    Set-Content -LiteralPath $envFile -Value $lines
+    [Environment]::SetEnvironmentVariable($Name, $secret, 'Process')
+}
+
 $envFile = Join-Path $root '.env'
-$token = $env:API_AUTH_TOKEN
-if (-not $token -and (Test-Path $envFile)) {
-    $line = Get-Content $envFile | Where-Object { $_ -match '^API_AUTH_TOKEN=' } | Select-Object -Last 1
-    if ($line) { $token = $line.Substring('API_AUTH_TOKEN='.Length).Trim().Trim('"').Trim("'") }
+Get-OrCreateSecret 'API_AUTH_TOKEN'
+Get-OrCreateSecret 'ADMIN_AUTH_TOKEN'
+$env:API_AUTH_TOKEN = [Environment]::GetEnvironmentVariable('API_AUTH_TOKEN')
+$env:ADMIN_AUTH_TOKEN = [Environment]::GetEnvironmentVariable('ADMIN_AUTH_TOKEN')
+if (-not $env:API_AUTH_TOKEN -or -not $env:ADMIN_AUTH_TOKEN) {
+    throw 'Could not load both persistent ingestion and admin tokens.'
 }
-if (-not $token) {
-    $bytes = New-Object byte[] 32
-    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    $rng.GetBytes($bytes); $rng.Dispose()
-    $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-    if (Test-Path $envFile) { Add-Content -LiteralPath $envFile -Value "API_AUTH_TOKEN=$token" }
-    else { Set-Content -LiteralPath $envFile -Value "API_AUTH_TOKEN=$token" -NoNewline }
+if ($env:API_AUTH_TOKEN -eq $env:ADMIN_AUTH_TOKEN) {
+    throw 'API_AUTH_TOKEN and ADMIN_AUTH_TOKEN must differ; rotate one local token in .env.'
 }
-$env:API_AUTH_TOKEN = $token
 $env:API_HOST = '127.0.0.1'
 $env:API_PORT = '8000'
 $env:DATABASE_URL = 'sqlite:///./confluence.db'

@@ -10,8 +10,15 @@
 ## Overview
 - **Project Name**: Confluence
 - **Repository**: https://github.com/pooja-ramdas/Confluence.git
-- **Current Phase**: Task 4/5 implementation complete; runtime release checks have environment blockers; Task 5 not started
+- **Current Phase**: Task 5 finalization underway. Local runtime is available through the Windows-native fallback; Docker/WSL service requires host administrator action. Public deployment is not active; Vercel/Render login and approval for recurring-cost persistent storage are pending. No release has been published.
 - **Target Architecture**: Linux x86-64 (WSL2 environment `ConfluenceLinux` on D: drive) + C11 + Python 3.12 + FastAPI + SQLite WAL mode
+
+## Task 5 checkpoint — 2026-12-03
+- Separated operator/admin SecureOps authentication from collector ingestion credentials; SecureOps privileged routes fail closed without a distinct admin token. Startup persists both local tokens without printing them. Added regression coverage; targeted frontend navigation test passes. The API auth test process did not finish within the available local test window and remains unverified here.
+- Docker image now includes the imported Task 2/3 modules and demo fixtures, and listens on the provider-assigned `PORT`. Added a Vercel SPA config and a Render Blueprint with a persistent SQLite disk; applying the Render Blueprint creates a paid service and is blocked pending explicit cost approval. No provider credentials are currently available.
+- Added Linux x86-64 release packaging workflow with native build/CTest and independent linked/dlopen consumer checks, installation guide, plus deployment, security, evaluation, and demo docs. No release tag has been pushed or release published yet.
+- Verified locally: frontend typecheck and production build passed in Task 4; Task 5 targeted frontend navigation test passed; Compose config, Python syntax, PowerShell startup parser, and `git diff --check` passed. Docker image build, full backend regression, remote CI, release artifacts, deployed URL, live AI, and cloud persistence remain unverified.
+- Minimum remaining external steps: authenticate Vercel and Render CLIs on this machine; explicitly approve the recurring paid Render service/disk; then deploy, configure CORS, verify cloud health and persistence, and publish a prerelease only after release workflow/CI pass. Do not state Task 5 complete before then.
 
 ## Task 4 checkpoint — 2026-12-03
 - Added the React/TypeScript/Vite console at `dashboard/frontend` with the eight requested routes, shared technical visual system, three.js tetrahedron (reduced-motion and SVG fallback), lazy Plotly charts, API types, abortable polling, SSE live updates, and memory-only bearer token handling.

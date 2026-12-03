@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from shared.api.app import app
 from shared.api.config import settings
 
-client = TestClient(app, headers={"X-API-Key": settings.api_auth_token})
+client = TestClient(app, headers={"X-API-Key": settings.admin_auth_token})
 
 def test_v3_sensitive_routes_require_authentication():
     unauthenticated = TestClient(app)
@@ -16,9 +16,20 @@ def test_v3_sensitive_routes_require_authentication():
     assert unauthenticated.post("/api/v3/agent/run", json={"target_path": "."}).status_code == 401
 
 def test_v3_authentication_fails_closed_when_unconfigured(monkeypatch):
-    monkeypatch.setattr(settings, "api_auth_token", "")
+    monkeypatch.setattr(settings, "admin_auth_token", "")
     response = client.get("/api/v3/security/findings")
     assert response.status_code == 503
+
+def test_v3_rejects_shared_ingestion_and_admin_credentials(monkeypatch):
+    monkeypatch.setattr(settings, "admin_auth_token", settings.api_auth_token)
+    response = client.get("/api/v3/security/findings")
+    assert response.status_code == 503
+
+def test_ingestion_token_cannot_read_or_control_secureops():
+    collector = TestClient(app, headers={"X-API-Key": settings.api_auth_token})
+    assert collector.get("/api/v3/security/findings").status_code == 401
+    assert collector.post("/api/v3/agent/run", json={"target_path": ".", "mode": "READ_ONLY"}).status_code == 401
+    assert client.get("/api/v3/security/findings?limit=1").status_code == 200
 
 def test_v3_security_overview():
     resp = client.get("/api/v3/security/overview")

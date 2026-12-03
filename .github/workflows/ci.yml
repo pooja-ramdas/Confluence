@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       API_AUTH_TOKEN: confluence-ci-only-test-token
+      ADMIN_AUTH_TOKEN: confluence-ci-only-admin-test-token
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 

@@ -24,7 +24,7 @@ if str(_p3_path) not in sys.path:
     sys.path.insert(0, str(_p3_path))
 
 from shared.api.config import settings
-from shared.api.auth import verify_ingest_auth
+from shared.api.auth import verify_admin_auth, verify_ingest_auth
 from shared.database.db import DatabaseManager
 from shared.schemas.trace import TraceEvent, TraceSession, CallTreeNode
 from shared.schemas.rca import AIInvestigation
@@ -593,7 +593,7 @@ def get_security_findings(
     category: Optional[str] = Query(None),
     limit: int = Query(100, le=1000),
     offset: int = Query(0, ge=0),
-    _authorized: bool = Depends(verify_ingest_auth)
+    _authorized: bool = Depends(verify_admin_auth)
 ):
     """Lists security findings with optional severity, status, scanner, and category filters."""
     findings = db.get_security_findings(
@@ -607,7 +607,7 @@ def get_security_findings(
     return findings
 
 @app.get("/api/v3/security/findings/{finding_id}", tags=["Security Findings"])
-def get_security_finding_by_id(finding_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+def get_security_finding_by_id(finding_id: str, _authorized: bool = Depends(verify_admin_auth)):
     """Retrieves finding details and evidence by finding ID."""
     finding = db.get_security_finding_by_id(finding_id)
     if not finding:
@@ -615,7 +615,7 @@ def get_security_finding_by_id(finding_id: str, _authorized: bool = Depends(veri
     return finding
 
 @app.post("/api/v3/agent/run", tags=["SecureOps Agent"])
-def trigger_agent_run(payload: Dict[str, Any] = Body(...), _authorized: bool = Depends(verify_ingest_auth)):
+def trigger_agent_run(payload: Dict[str, Any] = Body(...), _authorized: bool = Depends(verify_admin_auth)):
     """
     Triggers an autonomous DevSecOps agent run.
     Accepts target_path (default '.') and mode ('READ_ONLY', 'APPROVAL_GATED', 'AUTONOMOUS_REMEDIATION').
@@ -636,12 +636,12 @@ def trigger_agent_run(payload: Dict[str, Any] = Body(...), _authorized: bool = D
     return run_result.dict()
 
 @app.get("/api/v3/agent/runs", tags=["SecureOps Agent"])
-def list_agent_runs(limit: int = Query(50, le=200), _authorized: bool = Depends(verify_ingest_auth)):
+def list_agent_runs(limit: int = Query(50, le=200), _authorized: bool = Depends(verify_admin_auth)):
     """Lists recent SecureOps agent executions and statuses."""
     return db.list_agent_runs(limit=limit)
 
 @app.get("/api/v3/agent/runs/{run_id}", tags=["SecureOps Agent"])
-def get_agent_run(run_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+def get_agent_run(run_id: str, _authorized: bool = Depends(verify_admin_auth)):
     """Retrieves execution details for a specific agent run."""
     run = db.get_agent_run(run_id)
     if not run:
@@ -649,31 +649,31 @@ def get_agent_run(run_id: str, _authorized: bool = Depends(verify_ingest_auth)):
     return run
 
 @app.get("/api/v3/agent/runs/{run_id}/timeline", tags=["SecureOps Agent"])
-def get_agent_run_timeline(run_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+def get_agent_run_timeline(run_id: str, _authorized: bool = Depends(verify_admin_auth)):
     """Returns chronological tool call audit logs for a specific run."""
     return db.get_run_timeline(run_id)
 
 @app.get("/api/v3/agent/proposals", tags=["Remediation Proposals"])
-def list_remediation_proposals(run_id: Optional[str] = Query(None), status: Optional[str] = Query(None), _authorized: bool = Depends(verify_ingest_auth)):
+def list_remediation_proposals(run_id: Optional[str] = Query(None), status: Optional[str] = Query(None), _authorized: bool = Depends(verify_admin_auth)):
     """Lists remediation proposals awaiting or having received review."""
     return db.get_remediation_proposals(run_id=run_id, status=status)
 
 @app.post("/api/v3/agent/proposals/{proposal_id}/approve", tags=["Remediation Proposals"])
-def approve_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={}), _authorized: bool = Depends(verify_ingest_auth)):
+def approve_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={}), _authorized: bool = Depends(verify_admin_auth)):
     """Approves a remediation proposal."""
     approver = payload.get("approver", "secops-reviewer")
     db.update_proposal_status(proposal_id, "APPROVED", approver=approver)
     return {"status": "success", "proposal_id": proposal_id, "decision": "APPROVED", "approver": approver}
 
 @app.post("/api/v3/agent/proposals/{proposal_id}/reject", tags=["Remediation Proposals"])
-def reject_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={}), _authorized: bool = Depends(verify_ingest_auth)):
+def reject_proposal(proposal_id: str, payload: Dict[str, Any] = Body(default={}), _authorized: bool = Depends(verify_admin_auth)):
     """Rejects a remediation proposal."""
     approver = payload.get("approver", "secops-reviewer")
     db.update_proposal_status(proposal_id, "REJECTED", approver=approver)
     return {"status": "success", "proposal_id": proposal_id, "decision": "REJECTED", "approver": approver}
 
 @app.post("/api/v3/agent/proposals/{proposal_id}/apply", tags=["Remediation Proposals"])
-def apply_proposal(proposal_id: str, _authorized: bool = Depends(verify_ingest_auth)):
+def apply_proposal(proposal_id: str, _authorized: bool = Depends(verify_admin_auth)):
     """Applies an approved proposal in an isolated worktree and validates before committing."""
     try:
         return apply_approved_proposal(str(_repo_root), db, proposal_id)
@@ -685,7 +685,7 @@ def apply_proposal(proposal_id: str, _authorized: bool = Depends(verify_ingest_a
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 @app.get("/api/v3/security/report", tags=["Security Report"])
-def get_security_report(_authorized: bool = Depends(verify_ingest_auth)):
+def get_security_report(_authorized: bool = Depends(verify_admin_auth)):
     """Generates a comprehensive Markdown security audit report."""
     overview = get_security_overview()
     findings = db.get_security_findings(limit=100)

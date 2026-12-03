@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     api_host: str = os.getenv("API_HOST", "0.0.0.0")
     api_port: int = int(os.getenv("API_PORT", "8000"))
     api_auth_token: str = os.getenv("API_AUTH_TOKEN", "")
+    admin_auth_token: str = os.getenv("ADMIN_AUTH_TOKEN", "")
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./confluence.db")
     db_retention_days: int = int(os.getenv("DB_RETENTION_DAYS", "14"))
     db_max_events: int = int(os.getenv("DB_MAX_EVENTS", "500000"))
