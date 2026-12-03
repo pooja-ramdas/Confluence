@@ -168,6 +168,11 @@ HTML_REPORT_TEMPLATE = """<!DOCTYPE html>
 
 class ReportGenerator:
     @staticmethod
+    def has_pdf_renderer() -> bool:
+        """Return whether reportlab is installed for generating genuine PDF files."""
+        return HAVE_REPORTLAB
+
+    @staticmethod
     def generate_chart_png(samples: List[Dict[str, Any]]) -> Optional[bytes]:
         """
         Renders a deterministic multi-panel timeseries plot for metrics.

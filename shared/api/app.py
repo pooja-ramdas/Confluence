@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 import json
 import asyncio
 import sys
+import tempfile
+import os
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, Query, Body, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,10 +49,13 @@ app = FastAPI(
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "CONFLUENCE_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080",
+    ).split(",") if origin.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
 
 db = DatabaseManager(settings.get_db_file_path())
@@ -64,6 +69,21 @@ def health_check():
         "status": "healthy",
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "environment": settings.app_env
+    }
+
+@app.get("/health/ai-provider", tags=["Health"])
+def ai_provider_status():
+    """Expose provider configuration status without returning credentials or claiming connectivity."""
+    provider = llm_adapter.provider
+    configured = bool(
+        (provider == "openai" and llm_adapter.openai_key)
+        or (provider == "gemini" and llm_adapter.gemini_key)
+    )
+    return {
+        "provider": provider,
+        "status": "offline" if provider == "offline" else "configured" if configured else "credentials_missing",
+        "model": llm_adapter.openai_model if provider == "openai" else llm_adapter.gemini_model if provider == "gemini" else None,
+        "connectivity_checked": False,
     }
 
 @app.get("/ready", tags=["Health"])
@@ -219,6 +239,75 @@ def get_consolidated_report(session_id: str):
         "call_tree_roots": len(call_tree),
         "rca_investigation": rca
     }
+
+@app.get("/api/v1/reports/{session_id}/html", response_class=HTMLResponse, tags=["Reports"])
+def download_trace_html_report(session_id: str):
+    """Renders an HTML trace report from stored events and the existing offline RCA."""
+    report = get_consolidated_report(session_id)
+    raw_events = db.get_events_by_session(session_id, limit=10000)
+    events = [TraceEvent.model_validate(item) for item in raw_events]
+    flattened = []
+
+    def visit(nodes):
+        for node in nodes:
+            flattened.append({
+                "name": node.function, "calls": 1, "total_ms": node.duration_us / 1000,
+                "avg_ms": node.duration_us / 1000,
+                "bytes": sum(int(memory.get("payload", {}).get("size") or 0) for memory in node.memory_events),
+            })
+            visit(node.children)
+
+    call_tree = TraceParser.reconstruct_call_trees(events)
+    visit(call_tree)
+    flagged = []
+    for event in events:
+        if event.event_type not in {"MEMORY_LEAK", "DOUBLE_FREE_ATTEMPT", "INVALID_FREE_ATTEMPT", "BOUNDS_VIOLATION", "TIMEOUT_WARNING"}:
+            continue
+        flagged.append({
+            "timestamp_utc": event.timestamp_utc,
+            "anomaly_type": event.event_type,
+            "severity": "HIGH" if event.event_type != "TIMEOUT_WARNING" else "MEDIUM",
+            "observed_value": event.payload.size,
+            "expected_value": event.payload.bound_size,
+            "detection_method": "CALLTRACE_EVENT",
+            "description": event.payload.message or f"{event.event_type} recorded at {event.payload.file or 'unknown'}:{event.payload.line or 0}",
+        })
+    investigation = report["rca_investigation"]
+    html = ReportGenerator.generate_html_report(
+        session_id=session_id, report_type="CallTrace-C",
+        summary=investigation.get("incident_summary", "Stored trace session"),
+        severity=investigation.get("severity", "LOW"), scope=report["session"].get("environment", "unknown"),
+        anomalies=flagged, call_tree=flattened, investigation=investigation,
+    )
+    safe_id = "".join(char for char in session_id if char.isalnum() or char in "._-")[:100] or "trace"
+    return HTMLResponse(content=html, headers={"Content-Disposition": f'attachment; filename="calltrace-{safe_id}.html"'})
+
+@app.get("/api/v1/reports/{session_id}/pdf", tags=["Reports"])
+def download_trace_pdf_report(session_id: str):
+    """Generates a real PDF report from stored trace events; returns 503 without a PDF renderer."""
+    if not ReportGenerator.has_pdf_renderer():
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="PDF report renderer is unavailable")
+    report = get_consolidated_report(session_id)
+    raw_events = db.get_events_by_session(session_id, limit=10000)
+    events = [TraceEvent.model_validate(item) for item in raw_events]
+    flagged = [{
+        "timestamp_utc": event.timestamp_utc, "anomaly_type": event.event_type,
+        "severity": "HIGH" if event.event_type != "TIMEOUT_WARNING" else "MEDIUM",
+        "observed_value": event.payload.size, "expected_value": event.payload.bound_size,
+        "detection_method": "CALLTRACE_EVENT", "description": event.payload.message or event.event_type,
+    } for event in events if event.event_type in {"MEMORY_LEAK", "DOUBLE_FREE_ATTEMPT", "INVALID_FREE_ATTEMPT", "BOUNDS_VIOLATION", "TIMEOUT_WARNING"}]
+    investigation = report["rca_investigation"]
+    with tempfile.TemporaryDirectory(prefix="confluence-report-") as temp_dir:
+        output_path = Path(temp_dir) / "calltrace-report.pdf"
+        ReportGenerator.generate_pdf_report(
+            session_id=session_id, output_path=output_path, report_type="CallTrace-C",
+            summary=investigation.get("incident_summary", "Stored trace session"),
+            severity=investigation.get("severity", "LOW"), scope=report["session"].get("environment", "unknown"),
+            anomalies=flagged, investigation=investigation,
+        )
+        pdf_bytes = output_path.read_bytes()
+    safe_id = "".join(char for char in session_id if char.isalnum() or char in "._-")[:100] or "trace"
+    return Response(content=pdf_bytes, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="calltrace-{safe_id}.pdf"'})
 
 # ══════════════════════════════════════════════════════════════════════════════
 # V2 API: NETWATCH METRICS, SESSIONS, ANOMALIES, REPLAY, AND REPORTS
@@ -420,26 +509,21 @@ def download_pdf_report(session_id: str):
     sev = inv.get("severity", "LOW") if inv else "LOW"
     summary = inv.get("incident_summary", "Telemetry inspection completed.") if inv else "No active anomalies."
 
-    pdf_path = Path(f"/tmp/report_{session_id}.pdf")
-    ReportGenerator.generate_pdf_report(
-        session_id=session_id,
-        output_path=pdf_path,
-        report_type="NetWatch",
-        summary=summary,
-        severity=sev,
-        scope="linux_wsl2",
-        samples=samples,
-        anomalies=anomalies,
-        investigation=inv
-    )
-
-    with open(pdf_path, "rb") as f:
-        pdf_bytes = f.read()
+    if not ReportGenerator.has_pdf_renderer():
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="PDF report renderer is unavailable")
+    safe_id = "".join(char for char in session_id if char.isalnum() or char in "._-")[:100] or "session"
+    with tempfile.TemporaryDirectory(prefix="confluence-report-") as temp_dir:
+        pdf_path = Path(temp_dir) / "report.pdf"
+        ReportGenerator.generate_pdf_report(
+            session_id=session_id, output_path=pdf_path, report_type="NetWatch", summary=summary,
+            severity=sev, scope="linux_wsl2", samples=samples, anomalies=anomalies, investigation=inv,
+        )
+        pdf_bytes = pdf_path.read_bytes()
 
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=report_{session_id}.pdf"}
+        headers={"Content-Disposition": f'attachment; filename="netwatch-{safe_id}.pdf"'}
     )
 
 @app.get("/api/v2/live/stream", tags=["Live Telemetry Streaming"])

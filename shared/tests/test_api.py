@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from shared.api.app import app
 from shared.api.config import settings
+from reports.generator import ReportGenerator
 
 client = TestClient(app)
 
@@ -13,6 +14,12 @@ def test_health_and_readiness():
     r2 = client.get("/ready")
     assert r2.status_code == 200
     assert r2.json()["status"] == "ready"
+
+    provider = client.get("/health/ai-provider")
+    assert provider.status_code == 200
+    assert provider.json()["provider"] in ("offline", "openai", "gemini")
+    assert provider.json()["connectivity_checked"] is False
+    assert "api_key" not in provider.json()
 
 def test_ingest_auth_enforcement():
     event_payload = [{
@@ -137,3 +144,15 @@ def test_trace_retrieval_and_rca_workflow():
     rep = report_res.json()
     assert rep["event_count"] == 4
     assert rep["rca_investigation"]["investigation_id"] == rca_data["investigation_id"]
+
+    html_res = client.get(f"/api/v1/reports/{session_id}/html")
+    assert html_res.status_code == 200
+    assert "text/html" in html_res.headers["content-type"]
+    assert "CallTrace-C" in html_res.text
+    pdf_res = client.get(f"/api/v1/reports/{session_id}/pdf")
+    if ReportGenerator.has_pdf_renderer():
+        assert pdf_res.status_code == 200
+        assert pdf_res.headers["content-type"] == "application/pdf"
+        assert pdf_res.content.startswith(b"%PDF-")
+    else:
+        assert pdf_res.status_code == 503
