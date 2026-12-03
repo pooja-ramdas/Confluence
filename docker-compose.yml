@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   backend:
     build:
@@ -11,9 +9,10 @@ services:
       - "8000:8000"
     environment:
       - APP_ENV=production
+      - CONFLUENCE_CORS_ORIGINS=${CONFLUENCE_CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
       - API_HOST=0.0.0.0
       - API_PORT=8000
-      - API_AUTH_TOKEN=confluence_dev_secret_token_12345
+      - API_AUTH_TOKEN=${API_AUTH_TOKEN:?Set API_AUTH_TOKEN in the environment}
       - DATABASE_URL=sqlite:////data/confluence.db
       - DB_RETENTION_DAYS=14
       - DB_MAX_EVENTS=500000
@@ -27,6 +26,19 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  frontend:
+    build:
+      context: ./dashboard/frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    container_name: confluence-frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   confluence-data:

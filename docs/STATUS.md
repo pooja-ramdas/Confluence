@@ -3,8 +3,16 @@
 ## Overview
 - **Project Name**: Confluence
 - **Repository**: https://github.com/pooja-ramdas/Confluence.git
-- **Current Phase**: Task 2/5 Complete (Confluence NetWatch AI)
+- **Current Phase**: Task 4/5 implementation complete; runtime release checks have environment blockers; Task 5 not started
 - **Target Architecture**: Linux x86-64 (WSL2 environment `ConfluenceLinux` on D: drive) + C11 + Python 3.12 + FastAPI + SQLite WAL mode
+
+## Task 4 checkpoint — 2026-12-03
+- Added the React/TypeScript/Vite console at `dashboard/frontend` with the eight requested routes, shared technical visual system, three.js tetrahedron (reduced-motion and SVG fallback), lazy Plotly charts, API types, abortable polling, SSE live updates, and memory-only bearer token handling.
+- Wired CallTrace, NetWatch, SecureOps, reports, health/readiness, and provider configuration views to FastAPI. Added actual CallTrace HTML/PDF report endpoints; PDF endpoints now return 503 when ReportLab is unavailable and use isolated temporary files.
+- Added a bounded historical demo initializer for sanitized Task 1 traces. It does not synthesize findings or telemetry. Task 2 and Cisco telemetry remain empty until the authorized backend has ingested a real run/replay.
+- Added frontend Docker image and Compose service; removed the checked-in API token from Compose and the uploader's default. Compose requires `API_AUTH_TOKEN`; CORS origins are configurable.
+- Checks: frontend typecheck, lint, Vitest (3 tests), and production build pass; selected Task 1/2 regression suites pass (20 tests); changed Python modules compile; Compose config validates when a token is supplied.
+- Environment limits: Docker daemon is not available (`dockerDesktopLinuxEngine` pipe missing). The local browser preview raised a Windows Firewall permission prompt; I left that system security prompt untouched, so rendered route/responsive checks remain unverified. `shared/tests/test_api.py` still hangs in this Windows Python 3.8.2/TestClient environment (recorded previously), so HTTP report route tests remain unrun. Elevated `npm audit` completed with 0 vulnerabilities. Remote CI/push status remains to be checked.
 
 ---
 

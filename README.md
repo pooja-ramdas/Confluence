@@ -3,7 +3,24 @@
 [![Confluence CI](https://github.com/pooja-ramdas/Confluence/actions/workflows/ci.yml/badge.svg)](https://github.com/pooja-ramdas/Confluence/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Confluence is an AI-augmented observability and reliability engineering platform unifying native process execution tracing, controlled fault injection, automated root cause investigation (RCA), and continuous telemetry persistence.
+Confluence is an engineering console for runtime diagnostics, network observability, and approval-gated DevSecOps automation. The React dashboard reads actual FastAPI data and labels each source scope.
+
+---
+
+## Local startup
+
+### Run the integrated platform
+
+Requirements: Docker Compose v2. Set a local backend token (never commit it) and start both services:
+
+```powershell
+$env:API_AUTH_TOKEN = (& python -c "import secrets; print(secrets.token_urlsafe(32))").Trim()
+docker compose up --build -d
+```
+
+Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/docs>. To load sanitized historical CallTrace fault runs, run `python scripts/seed_safe_demo.py` with the same `API_AUTH_TOKEN` and a reachable backend. It uploads only checked-in Task 1 traces after replacing host/session identifiers and sanitizing source paths. Samples remain labeled historical demo data. The script is opt-in and does not create metrics or findings.
+
+For frontend development: `cd dashboard/frontend; npm ci; npm run dev`. See [dashboard/frontend/README.md](dashboard/frontend/README.md).
 
 ---
 
@@ -118,7 +135,7 @@ python -m pytest -v shared/tests
 python -m uvicorn shared.api.app:app --host 0.0.0.0 --port 8000
 
 # In another terminal, upload a generated trace file
-python scripts/upload_trace.py demo/sample_reports/trace_leak.jsonl --token confluence_dev_secret_token_12345
+python scripts/upload_trace.py demo/sample_reports/trace_leak.jsonl
 ```
 
 ---
@@ -154,7 +171,7 @@ cmake --build build --target netwatch
 
 # Launch child command and stream telemetry to backend
 ./build/project2-netwatch/collector/netwatch --launch "./build/demo/sample_c_app/demo_app -s combined" \
-  --backend http://localhost:8000/api/v2/metrics/ingest --token confluence_dev_secret_token_12345
+  --backend http://localhost:8000/api/v2/metrics/ingest --token "$API_AUTH_TOKEN"
 ```
 
 ### 2. End-to-End Live Workload & Cisco Replay Demo

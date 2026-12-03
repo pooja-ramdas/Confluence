@@ -57,11 +57,13 @@ def main():
     parser = argparse.ArgumentParser(description="Upload JSONL traces to Confluence API")
     parser.add_argument("trace_file", help="Path to .jsonl trace file")
     parser.add_argument("--url", default="http://localhost:8000", help="Base API URL (default: http://localhost:8000)")
-    parser.add_argument("--token", default=os.getenv("API_AUTH_TOKEN", "confluence_dev_secret_token_12345"), help="API authentication token")
     parser.add_argument("--batch-size", type=int, default=500, help="Batch size for POST requests")
 
     args = parser.parse_args()
-    upload_trace(args.trace_file, args.url, args.token, args.batch_size)
+    token = os.getenv("API_AUTH_TOKEN", "")
+    if not token:
+        parser.error("Set API_AUTH_TOKEN in the environment; credentials are not accepted as command-line arguments")
+    upload_trace(args.trace_file, args.url, token, args.batch_size)
 
 if __name__ == "__main__":
     main()
