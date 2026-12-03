@@ -4,6 +4,8 @@
 
 No public deployment is active yet. The Vercel CLI has no authenticated user session or linked project; Render CLI/account access is unavailable. The repository can be deployed without changing application code once those account actions are completed.
 
+The Linux x86-64 glibc native package is available as the [v1.0.0-rc.2 prerelease](https://github.com/pooja-ramdas/Confluence/releases/tag/v1.0.0-rc.2). It is a prerelease while cloud deployment and final end-to-end acceptance remain incomplete.
+
 The local Windows-native deployment is verified at `http://localhost:8080`, with FastAPI at `http://localhost:8000`. It reuses `confluence.db`; `scripts/start.ps1` selects Docker Compose when its Linux engine is available and otherwise starts the native fallback.
 
 ## Production layout

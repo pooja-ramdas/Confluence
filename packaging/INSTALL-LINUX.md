@@ -1,6 +1,6 @@
-# Confluence native package — Linux x86-64
+# Confluence native package — Linux x86-64 (glibc)
 
-This package targets Linux x86-64. The NetWatch collector reads Linux `/proc`; native Windows collection is not supported. On Windows, use WSL2 and run the collector inside the Linux distribution that hosts the monitored process.
+The current prerelease targets glibc-based x86-64 Linux systems (including Ubuntu and Debian, and WSL2 distributions based on them). Alpine/musl binaries are not supported. Download the [latest Confluence release](https://github.com/pooja-ramdas/Confluence/releases) and verify `SHA256SUMS` before installation. The NetWatch collector reads Linux `/proc`; native Windows collection is not supported. On Windows, use a supported WSL2 Linux distribution and run the collector inside it.
 
 ## Install
 
