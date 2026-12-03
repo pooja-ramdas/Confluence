@@ -46,6 +46,7 @@ ENV/
 node_modules/
 dist/
 .vite/
+*.tsbuildinfo
 
 # Database & Runtime logs
 *.db
