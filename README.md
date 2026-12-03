@@ -18,7 +18,7 @@ $env:API_AUTH_TOKEN = (& python -c "import secrets; print(secrets.token_urlsafe(
 docker compose up --build -d
 ```
 
-Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/docs>. To load sanitized historical CallTrace fault runs, run `python scripts/seed_safe_demo.py` with the same `API_AUTH_TOKEN` and a reachable backend. It uploads only checked-in Task 1 traces after replacing host/session identifiers and sanitizing source paths. Samples remain labeled historical demo data. The script is opt-in and does not create metrics or findings.
+Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/docs>. To load safe demos, run `python scripts/seed_safe_demo.py` with the same `API_AUTH_TOKEN` and a reachable backend. It uploads sanitized checked-in Task 1 traces and executes a bounded Task 2 CPU/memory/disk workload. The Task 2 metric series is scripted by the existing demo harness (including its declared anomaly values), labeled as demonstration data in the API and UI, and never presented as sensor output. NetWatch Demo scope provides bounded timestamp replay. The script is opt-in and idempotent for initialized sessions.
 
 For frontend development: `cd dashboard/frontend; npm ci; npm run dev`. See [dashboard/frontend/README.md](dashboard/frontend/README.md).
 
