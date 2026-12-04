@@ -16,7 +16,7 @@ void process_user_input(const char *input) {
 
 void print_user_message(const char *msg) {
     /* Vulnerability 2: Format string vulnerability (CWE-134) */
-    printf(msg);
+    printf("%s", msg);
 }
 
 int main(int argc, char **argv) {
