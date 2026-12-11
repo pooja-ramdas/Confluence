@@ -1,5 +1,6 @@
 import pytest
 import time
+import urllib.error
 from replay_engine import ReplayController
 
 def test_replay_controller_lifecycle():
@@ -43,3 +44,26 @@ def test_replay_fails_when_backend_rejects_a_batch(monkeypatch):
 
     with pytest.raises(RuntimeError, match="not accepted"):
         controller.replay_samples(samples())
+
+def test_replay_retries_transient_backend_failure(monkeypatch):
+    controller = ReplayController(session_id="retry-upload", backend_url="https://api.invalid/ingest", batch_size=1)
+    attempts = []
+
+    class Response:
+        status = 200
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            return False
+
+    def urlopen(request, timeout):
+        attempts.append(timeout)
+        if len(attempts) == 1:
+            raise urllib.error.HTTPError(request.full_url, 500, "transient", {}, None)
+        return Response()
+
+    monkeypatch.setattr("replay_engine.urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("replay_engine.time.sleep", lambda _: None)
+    assert controller._send_batch([{"sample_id": "stable-id"}]) is True
+    assert len(attempts) == 2
+    assert controller.batches_sent == 1

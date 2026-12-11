@@ -53,12 +53,24 @@ def request(path, payload=None, token=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(f"{API}{path}", data=body, headers=headers, method="POST" if body else "GET")
-    with urllib.request.urlopen(req, timeout=60) as response:
-        raw = response.read()
-        if response.headers.get("Content-Type", "").startswith("application/json"):
-            return json.loads(raw.decode())
-        return raw
+    for attempt in range(5):
+        req = urllib.request.Request(f"{API}{path}", data=body, headers=headers, method="POST" if body else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                raw = response.read()
+                if response.headers.get("Content-Type", "").startswith("application/json"):
+                    return json.loads(raw.decode())
+                return raw
+        except urllib.error.HTTPError as exc:
+            if exc.code not in {429, 500, 502, 503, 504}:
+                raise
+            if attempt == 4:
+                raise
+            time.sleep(min(2 ** attempt, 8))
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == 4:
+                raise
+            time.sleep(min(2 ** attempt, 8))
 
 
 def wait_api():
@@ -323,7 +335,7 @@ def initialize_cisco_sessions():
                 "source_scope": "CISCO_REPLAY", "status": "ACTIVE",
                 "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
             }, API_TOKEN)
-            replay = ReplayController(session_id=session_id, speed_multiplier=1000, backend_url=f"{API}/api/v2/metrics/ingest", auth_token=API_TOKEN, batch_size=50)
+            replay = ReplayController(session_id=session_id, speed_multiplier=1000, backend_url=f"{API}/api/v2/metrics/ingest", auth_token=API_TOKEN, batch_size=200)
             count = replay.replay_samples(iter(records))
             if count != len(records):
                 raise RuntimeError(f"Cisco replay failed to ingest all actual samples: {session_id}")

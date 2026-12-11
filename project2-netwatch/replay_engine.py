@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from datasets.cisco_parser import stream_cisco_csv, CiscoGroundTruthEvent, parse_ground_truth_file
 
 logger = logging.getLogger("confluence.replay")
+TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
 
 class ReplayController:
     def __init__(
@@ -70,13 +71,23 @@ class ReplayController:
             },
             method="POST"
         )
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                if resp.status in (200, 201, 202):
-                    self.batches_sent += 1
-                    return True
-        except Exception as e:
-            logger.warning(f"Failed to post replay batch to backend: {e}")
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    if resp.status in (200, 201, 202):
+                        self.batches_sent += 1
+                        return True
+                    if resp.status not in TRANSIENT_HTTP_STATUSES:
+                        break
+            except urllib.error.HTTPError as exc:
+                if exc.code not in TRANSIENT_HTTP_STATUSES:
+                    logger.error("Replay batch rejected by backend (HTTP %s)", exc.code)
+                    return False
+                logger.warning("Transient replay HTTP %s for %s", exc.code, self.session_id)
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                logger.warning("Transient replay transport error for %s: %s", self.session_id, exc)
+            if attempt < 4:
+                time.sleep(min(2 ** attempt, 8))
         return False
 
     def replay_samples(self, samples_generator: Generator[Dict[str, Any], None, None]) -> int:
