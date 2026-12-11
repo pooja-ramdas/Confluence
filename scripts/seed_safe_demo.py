@@ -177,9 +177,20 @@ def run_workload(kind):
         server = "import socket\ns=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('127.0.0.1',0)); print(s.getsockname()[1],flush=True); s.listen(1); c,_=s.accept()\nwhile True:\n d=c.recv(65536)\n if not d: break\n c.sendall(d)\nc.close(); s.close()"
         server_proc = subprocess.Popen([sys.executable, "-c", server], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         port = int(server_proc.stdout.readline().strip())
-        code = f"import socket\ns=socket.create_connection(('127.0.0.1',{port})); b=b'x'*32768\nfor _ in range(256): s.sendall(b); n=0\n while n<len(b): n+=len(s.recv(len(b)-n))\ns.close()"
+        code = f"import socket,time\ns=socket.create_connection(('127.0.0.1',{port})); b=b'x'*32768\nfor _ in range(256):\n s.sendall(b); n=0\n while n<len(b): n+=len(s.recv(len(b)-n))\ntime.sleep(2.6); s.close()"
         client = spawn([sys.executable, "-c", code])
-        return client, server_proc
+        return client[0], (client[1], server_proc)
+    if kind == "memory-network":
+        server = "import socket\ns=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('127.0.0.1',0)); print(s.getsockname()[1],flush=True); s.listen(1); c,_=s.accept()\nwhile True:\n d=c.recv(65536)\n if not d: break\n c.sendall(d)\nc.close(); s.close()"
+        server_proc = subprocess.Popen([sys.executable, "-c", server], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        try:
+            port = int(server_proc.stdout.readline().strip())
+        except (ValueError, OSError):
+            server_proc.terminate()
+            raise RuntimeError("NetWatch memory/network demo server failed to start")
+        code = f"import socket,time\na=[bytearray(1024*1024) for _ in range(8)]; s=socket.create_connection(('127.0.0.1',{port})); b=b'x'*32768\nfor _ in range(64):\n s.sendall(b); n=0\n while n<len(b): n+=len(s.recv(len(b)-n))\ntime.sleep(2.6); s.close()"
+        client = spawn([sys.executable, "-c", code])
+        return client[0], (client[1], server_proc)
     if kind == "combined":
         code = "import math,tempfile,time,os\na=[bytearray(1024*1024) for _ in range(8)]\nf=tempfile.NamedTemporaryFile(delete=False); f.write(b'x'*2*1024*1024); f.close(); end=time.monotonic()+2.5\nx=0\nwhile time.monotonic()<end: x+=sum(i*i for i in range(500))\nos.unlink(f.name)"
         return spawn([sys.executable, "-c", code])
@@ -194,7 +205,7 @@ def spawn(command):
 def collector_samples(session_id, scope, name, workload):
     pid, child = run_workload(workload)
     output = Path(tempfile.gettempdir()) / f"{session_id}.jsonl"
-    interface = "lo" if workload == "network" else next((p.name for p in Path("/sys/class/net").iterdir() if p.name != "lo"), "lo")
+    interface = "lo" if workload in {"network", "memory-network"} else next((p.name for p in Path("/sys/class/net").iterdir() if p.name != "lo"), "lo")
     command = [str(NETWATCH_BIN), "--system", "--pid", str(pid), "--interface", interface, "--disk", "--interval", "0.25", "--duration", "2.5", "--output", str(output), "--session-id", session_id]
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=15)
@@ -225,12 +236,15 @@ def collector_samples(session_id, scope, name, workload):
             raise RuntimeError(f"NetWatch collector emitted no metric samples for {name}")
         return samples
     finally:
-        if child:
-            child.terminate()
+        children = child if isinstance(child, (tuple, list)) else (child,)
+        for process in children:
+            if not process:
+                continue
+            process.terminate()
             try:
-                child.wait(timeout=2)
+                process.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                child.kill()
+                process.kill()
         try:
             output.unlink()
         except FileNotFoundError:
@@ -241,29 +255,41 @@ def initialize_collector_sessions():
     existing = {scope: list_sessions(scope) for scope in {item[1] for item in NETWORK_SCENARIOS}}
     for session_id, scope, name, workload in NETWORK_SCENARIOS:
         current = existing[scope].get(session_id)
+        complete = False
         if current:
-            stats = request(f"/api/v2/sessions/{session_id}/timeseries?limit=1")
-            if stats.get("count", 0):
-                print(f"NetWatch {session_id}: already stored ({stats['count']} sample(s) checked)")
-                continue
-        started = request("/api/v2/sessions/register", {
-            "session_id": session_id, "host_id": "public-demo-node", "environment": "RECORDED_COLLECTOR",
-            "source_scope": scope, "status": "ACTIVE",
-            "config": {"name": name, "recording_origin": "measured by native NetWatch C collector", "public_demo": True},
-        }, API_TOKEN)
-        if started.get("session_id") != session_id:
-            raise RuntimeError(f"NetWatch session registration failed: {session_id}")
-        samples = collector_samples(session_id, scope, name, workload)
-        response = request("/api/v2/metrics/ingest", samples, API_TOKEN)
-        if response.get("ingested_count") != len(samples):
-            raise RuntimeError(f"NetWatch did not ingest every measured sample: {session_id}")
-        request("/api/v2/sessions/register", {
-            "session_id": session_id, "host_id": "public-demo-node", "environment": "RECORDED_COLLECTOR",
-            "source_scope": scope, "status": "COMPLETED",
-            "config": {"name": name, "recording_origin": "measured by native NetWatch C collector", "public_demo": True},
-        }, API_TOKEN)
-        investigation = request(f"/api/v2/rca/network/{session_id}", None, ADMIN_TOKEN)
-        print(f"NetWatch {scope}/{name}: {len(samples)} actual measurements; {response.get('anomalies_detected', 0)} detected anomalies; {investigation.get('analysis_mode', 'analysis')} RCA")
+            stats = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000")
+            time_steps = {sample.get("timestamp_utc") for sample in stats.get("samples", [])}
+            if len(time_steps) >= 5:
+                print(f"NetWatch {session_id}: already stored ({stats['count']} samples, {len(time_steps)} time steps)")
+                complete = True
+        if not complete:
+            started = request("/api/v2/sessions/register", {
+                "session_id": session_id, "host_id": "public-demo-node", "environment": "RECORDED_COLLECTOR",
+                "source_scope": scope, "status": "ACTIVE",
+                "config": {"name": name, "recording_origin": "measured by native NetWatch C collector", "public_demo": True},
+            }, API_TOKEN)
+            if started.get("session_id") != session_id:
+                raise RuntimeError(f"NetWatch session registration failed: {session_id}")
+            samples = collector_samples(session_id, scope, name, workload)
+            response = request("/api/v2/metrics/ingest", samples, API_TOKEN)
+            if response.get("ingested_count") != len(samples):
+                raise RuntimeError(f"NetWatch did not ingest every measured sample: {session_id}")
+            request("/api/v2/sessions/register", {
+                "session_id": session_id, "host_id": "public-demo-node", "environment": "RECORDED_COLLECTOR",
+                "source_scope": scope, "status": "COMPLETED",
+                "config": {"name": name, "recording_origin": "measured by native NetWatch C collector", "public_demo": True},
+            }, API_TOKEN)
+            print(f"NetWatch {scope}/{name}: {len(samples)} actual measurements; {response.get('anomalies_detected', 0)} detected anomalies")
+        try:
+            investigation = request(f"/api/v2/sessions/{session_id}/investigation")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            investigation = request(f"/api/v2/rca/network/{session_id}", None, ADMIN_TOKEN)
+        pdf = request(f"/api/v2/reports/{session_id}/pdf")
+        if not pdf.startswith(b"%PDF"):
+            raise RuntimeError(f"NetWatch PDF report was not generated: {session_id}")
+        print(f"NetWatch {scope}/{name}: {investigation.get('analysis_mode', 'analysis')} RCA; PDF generated")
 
 
 def initialize_cisco_sessions():
@@ -278,31 +304,39 @@ def initialize_cisco_sessions():
     }
     for artifact, name in descriptions.items():
         session_id = f"public-{artifact.replace('_', '-')}"
-        current = list_sessions("CISCO_REPLAY").get(session_id)
-        if current:
-            stats = request(f"/api/v2/sessions/{session_id}/timeseries?limit=1")
-            if stats.get("count", 0):
-                print(f"Cisco replay {session_id}: already stored ({stats['count']} sample(s) checked)")
-                continue
         artifact_path = ROOT / "demo" / "public_samples" / f"{artifact}.jsonl"
         if not artifact_path.is_file():
             raise RuntimeError(f"Sanitized Cisco sample artifact is missing: {artifact_path.name}")
-        request("/api/v2/sessions/register", {
-            "session_id": session_id, "host_id": "cisco-public-lab", "environment": "CISCO_CDL_PERMISSIVE_1_0",
-            "source_scope": "CISCO_REPLAY", "status": "ACTIVE",
-            "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
-        }, API_TOKEN)
         records = [json.loads(line) for line in artifact_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        replay = ReplayController(session_id=session_id, speed_multiplier=1000, backend_url=f"{API}/api/v2/metrics/ingest", auth_token=API_TOKEN, batch_size=500)
-        count = replay.replay_samples(iter(records))
-        if count != len(records):
-            raise RuntimeError(f"Cisco replay failed to ingest all actual samples: {session_id}")
-        request("/api/v2/sessions/register", {
-            "session_id": session_id, "host_id": "cisco-public-lab", "environment": "CISCO_CDL_PERMISSIVE_1_0",
-            "source_scope": "CISCO_REPLAY", "status": "COMPLETED",
-            "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
-        }, API_TOKEN)
-        investigation = request(f"/api/v2/rca/network/{session_id}", None, ADMIN_TOKEN)
+        current = list_sessions("CISCO_REPLAY").get(session_id)
+        stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000") if current else {"count": 0}
+        if stored.get("count", 0) < len(records):
+            request("/api/v2/sessions/register", {
+                "session_id": session_id, "host_id": "cisco-public-lab", "environment": "CISCO_CDL_PERMISSIVE_1_0",
+                "source_scope": "CISCO_REPLAY", "status": "ACTIVE",
+                "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
+            }, API_TOKEN)
+            replay = ReplayController(session_id=session_id, speed_multiplier=1000, backend_url=f"{API}/api/v2/metrics/ingest", auth_token=API_TOKEN, batch_size=50)
+            count = replay.replay_samples(iter(records))
+            if count != len(records):
+                raise RuntimeError(f"Cisco replay failed to ingest all actual samples: {session_id}")
+            stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000")
+            if stored.get("count", 0) != len(records):
+                raise RuntimeError(f"Cisco replay stored {stored.get('count', 0)} of {len(records)} expected samples: {session_id}")
+            request("/api/v2/sessions/register", {
+                "session_id": session_id, "host_id": "cisco-public-lab", "environment": "CISCO_CDL_PERMISSIVE_1_0",
+                "source_scope": "CISCO_REPLAY", "status": "COMPLETED",
+                "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
+            }, API_TOKEN)
+            print(f"Cisco replay {name}: {count} actual source measurements stored")
+        else:
+            print(f"Cisco replay {session_id}: {stored['count']} source measurements already stored")
+        try:
+            investigation = request(f"/api/v2/sessions/{session_id}/investigation")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            investigation = request(f"/api/v2/rca/network/{session_id}", None, ADMIN_TOKEN)
         pdf = request(f"/api/v2/reports/{session_id}/pdf")
         if not pdf.startswith(b"%PDF"):
             raise RuntimeError(f"Cisco report was not generated: {session_id}")

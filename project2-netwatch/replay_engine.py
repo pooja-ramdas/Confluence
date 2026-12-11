@@ -71,7 +71,7 @@ class ReplayController:
             method="POST"
         )
         try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 if resp.status in (200, 201, 202):
                     self.batches_sent += 1
                     return True
