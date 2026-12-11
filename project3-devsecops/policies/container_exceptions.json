@@ -32,18 +32,6 @@
       "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
     },
     {
-      "package": "libssl3t64",
-      "expires": "2027-02-01",
-      "vulnerability_id": "CVE-2026-107494",
-      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
-    },
-    {
-      "package": "openssl",
-      "expires": "2027-02-01",
-      "vulnerability_id": "CVE-2026-107494",
-      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
-    },
-    {
       "package": "openssl-provider-legacy",
       "expires": "2027-02-01",
       "vulnerability_id": "CVE-2026-107494",
@@ -69,18 +57,6 @@
     },
     {
       "package": "libssl3t64",
-      "expires": "2027-02-01",
-      "vulnerability_id": "CVE-2026-124709",
-      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
-    },
-    {
-      "package": "openssl",
-      "expires": "2027-02-01",
-      "vulnerability_id": "CVE-2026-124709",
-      "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
-    },
-    {
-      "package": "openssl-provider-legacy",
       "expires": "2027-02-01",
       "vulnerability_id": "CVE-2026-124709",
       "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
