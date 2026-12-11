@@ -62,14 +62,40 @@ class _RemoteCursor:
 
 
 class _RemoteConnection:
-    def __init__(self, connection):
+    def __init__(self, connection, reconnect):
         self._connection = connection
+        self._reconnect = reconnect
+
+    @staticmethod
+    def _closed_transport(exc):
+        return "connection closed before message completed" in str(exc).lower()
+
+    def _reset(self):
+        try:
+            self._connection.close()
+        except Exception:
+            pass
+        self._connection = self._reconnect()
 
     def execute(self, sql, parameters=()):
-        return _RemoteCursor(self._connection.execute(sql, parameters))
+        try:
+            cursor = self._connection.execute(sql, parameters)
+        except Exception as exc:
+            if not self._closed_transport(exc):
+                raise
+            self._reset()
+            if not sql.lstrip().upper().startswith(("SELECT", "PRAGMA", "EXPLAIN")):
+                raise
+            cursor = self._connection.execute(sql, parameters)
+        return _RemoteCursor(cursor)
 
     def executemany(self, sql, parameters):
-        return _RemoteCursor(self._connection.executemany(sql, parameters))
+        try:
+            return _RemoteCursor(self._connection.executemany(sql, parameters))
+        except Exception as exc:
+            if self._closed_transport(exc):
+                self._reset()
+            raise
 
     def cursor(self):
         return _RemoteCursor(self._connection.cursor())
@@ -337,7 +363,8 @@ class DatabaseManager:
                 raise RuntimeError("Remote libSQL requires the optional 'libsql' package.") from exc
             conn = getattr(self._remote_local, "connection", None)
             if conn is None:
-                conn = _RemoteConnection(libsql.connect(database=self.db_path, auth_token=self.auth_token))
+                reconnect = lambda: libsql.connect(database=self.db_path, auth_token=self.auth_token)
+                conn = _RemoteConnection(reconnect(), reconnect)
                 self._remote_local.connection = conn
         else:
             conn = sqlite3.connect(self.db_path, timeout=30.0)
