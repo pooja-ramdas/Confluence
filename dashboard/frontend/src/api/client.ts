@@ -1,6 +1,6 @@
 import type { AgentRun, Anomaly, CallTreeNode, Investigation, MemoryStats, MetricSample, NetwatchSession, Proposal, SecurityFinding, SecurityOverview, TraceEvent, TraceSession } from './types';
 
-export const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+export const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8000');
 export function getApiBase() { return (localStorage.getItem('confluence.apiBase') || DEFAULT_API_BASE).replace(/\/$/, ''); }
 export function setApiBase(value: string) { localStorage.setItem('confluence.apiBase', value.trim().replace(/\/$/, '')); }
 let bearerToken = '';

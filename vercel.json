@@ -1,0 +1,30 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "confluence_api": {
+      "root": ".",
+      "framework": "fastapi",
+      "runtime": "python",
+      "entrypoint": "shared.api.app:app",
+      "installCommand": "pip install -r shared/requirements.txt -r shared/requirements-cloud.txt"
+    },
+    "frontend": {
+      "root": "dashboard/frontend",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        { "source": "/(.*)", "destination": "/index.html" }
+      ]
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "confluence_api" } },
+    { "source": "/health/(.*)", "destination": { "service": "confluence_api" } },
+    { "source": "/health", "destination": { "service": "confluence_api" } },
+    { "source": "/ready", "destination": { "service": "confluence_api" } },
+    { "source": "/", "destination": { "service": "frontend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}

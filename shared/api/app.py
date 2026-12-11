@@ -43,7 +43,10 @@ from reports.generator import ReportGenerator
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
-    description="Unified API for CallTrace telemetry ingestion, call-tree reconstruction, memory profiling, and AI Root Cause Analysis."
+    description="Unified API for CallTrace telemetry ingestion, call-tree reconstruction, memory profiling, and AI Root Cause Analysis.",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
 )
 
 # CORS middleware
@@ -58,7 +61,9 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
 
-db = DatabaseManager(settings.get_db_file_path())
+if settings.app_env == "production" and not settings.database_url.startswith("libsql://"):
+    raise RuntimeError("Production requires a persistent libSQL DATABASE_URL; local SQLite is not durable on hosted ephemeral filesystems.")
+db = DatabaseManager(settings.get_db_file_path(), auth_token=settings.turso_auth_token)
 llm_adapter = LLMAdapter()
 anomaly_engine = AnomalyEngine()
 active_replay_sessions: Dict[str, Any] = {}

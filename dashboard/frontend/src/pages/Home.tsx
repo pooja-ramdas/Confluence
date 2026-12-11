@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Tetrahedron } from '../components/Tetrahedron';
 import { navigation } from '../components/Shared';
+import { getApiBase } from '../api/client';
 
 const modules = [
   {id: '01', title: 'CallTrace-C', path: '/calltrace', desc: 'Native function traces, memory lifecycles and evidence-linked root cause analysis.'},
@@ -21,6 +22,6 @@ export default function Home() {
     </section>
     <section className="home-lower"><div className="home-architecture"><div className="eyebrow">DATA PATH / 01—03</div><h2>From signal to reviewed change.</h2><div className="architecture-line">{['Collect', 'Correlate', 'Investigate', 'Review'].map((item, index) => <div key={item}><span className="mono">0{index + 1}</span><strong>{item}</strong>{index < 3 && <i />}</div>)}</div><p>Native traces and telemetry enter through authenticated ingestion APIs. Investigations link back to event evidence; remediation stays isolated and approval gated.</p></div>
       <div className="home-capability"><div className="eyebrow">DATA MODES</div><h3>Live · replay · demo</h3><p>Live values require an attached collector. Cisco replay and controlled demo sessions are identified by the backend source scope and timestamps.</p><Link to="/netwatch">Inspect telemetry modes ↗</Link></div></section>
-    <div className="home-bottomline"><span>OPENAPI / <a href={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/docs`} target="_blank" rel="noreferrer">API REFERENCE ↗</a></span><span>MODULE ROUTES / {navigation.length.toString().padStart(2, '0')}</span><span>RELEASE / <a href="https://github.com/pooja-ramdas/Confluence/releases" target="_blank" rel="noreferrer">CHECK FOR LIBRARY DOWNLOADS ↗</a></span></div>
+    <div className="home-bottomline"><span>OPENAPI / <a href={`${getApiBase()}/api/docs`} target="_blank" rel="noreferrer">API REFERENCE ↗</a></span><span>MODULE ROUTES / {navigation.length.toString().padStart(2, '0')}</span><span>RELEASE / <a href="https://github.com/pooja-ramdas/Confluence/releases" target="_blank" rel="noreferrer">CHECK FOR LIBRARY DOWNLOADS ↗</a></span></div>
   </div>;
 }

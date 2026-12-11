@@ -21,10 +21,13 @@ class Settings(BaseSettings):
     api_auth_token: str = os.getenv("API_AUTH_TOKEN", "")
     admin_auth_token: str = os.getenv("ADMIN_AUTH_TOKEN", "")
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./confluence.db")
+    turso_auth_token: str = os.getenv("TURSO_AUTH_TOKEN", "")
     db_retention_days: int = int(os.getenv("DB_RETENTION_DAYS", "14"))
     db_max_events: int = int(os.getenv("DB_MAX_EVENTS", "500000"))
 
     def get_db_file_path(self) -> str:
+        if self.database_url.startswith("libsql://"):
+            return self.database_url
         if self.database_url.startswith("sqlite:///"):
             return self.database_url[len("sqlite:///"):]
         return "confluence.db"

@@ -75,3 +75,6 @@ project2-netwatch/datasets/raw/
 *~
 .DS_Store
 Thumbs.db
+
+.vercel/
+.env.local

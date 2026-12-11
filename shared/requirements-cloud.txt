@@ -1,0 +1,2 @@
+# Optional remote libSQL driver used for persistent free-tier cloud data.
+libsql==0.1.11

@@ -14,6 +14,74 @@ from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger("confluence.database")
 
+
+class _RemoteRow(dict):
+    """Mapping-style row with SQLite's integer-index access for libSQL results."""
+
+    def __init__(self, columns, values):
+        self._ordered = tuple(values)
+        super().__init__(zip(columns, self._ordered))
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._ordered[key]
+        return super().__getitem__(key)
+
+
+class _RemoteCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    @property
+    def description(self):
+        return self._cursor.description
+
+    @property
+    def rowcount(self):
+        return self._cursor.rowcount
+
+    def _row(self, values):
+        if values is None:
+            return None
+        columns = [column[0] for column in (self.description or ())]
+        return _RemoteRow(columns, values)
+
+    def fetchone(self):
+        return self._row(self._cursor.fetchone())
+
+    def fetchall(self):
+        return [self._row(row) for row in self._cursor.fetchall()]
+
+    def fetchmany(self, size=None):
+        rows = self._cursor.fetchmany() if size is None else self._cursor.fetchmany(size)
+        return [self._row(row) for row in rows]
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
+class _RemoteConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, sql, parameters=()):
+        return _RemoteCursor(self._connection.execute(sql, parameters))
+
+    def executemany(self, sql, parameters):
+        return _RemoteCursor(self._connection.executemany(sql, parameters))
+
+    def cursor(self):
+        return _RemoteCursor(self._connection.cursor())
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
+
 MIGRATIONS = [
     # Migration 1: Trace sessions and events
     """
@@ -241,26 +309,38 @@ MIGRATIONS = [
 ]
 
 class DatabaseManager:
-    def __init__(self, db_path: str = "confluence.db"):
-        self.db_path = str(Path(db_path).resolve())
-        # Ensure parent directory exists
-        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        wal_conn = sqlite3.connect(self.db_path, timeout=30.0)
-        try:
-            wal_conn.execute("PRAGMA journal_mode=WAL;")
-        finally:
-            wal_conn.close()
+    def __init__(self, db_path: str = "confluence.db", auth_token: Optional[str] = None):
+        self.remote = db_path.startswith("libsql://")
+        self.db_path = str(db_path) if self.remote else str(Path(db_path).resolve())
+        self.auth_token = auth_token or ""
+        if self.remote:
+            if not self.auth_token:
+                raise ValueError("TURSO_AUTH_TOKEN is required for a libSQL database URL.")
+        else:
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+            wal_conn = sqlite3.connect(self.db_path, timeout=30.0)
+            try:
+                wal_conn.execute("PRAGMA journal_mode=WAL;")
+            finally:
+                wal_conn.close()
         self._init_db()
 
     @contextmanager
-    def get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=30.0)
-        conn.row_factory = sqlite3.Row
-        # WAL mode is enabled once during initialization. Reissuing this
-        # connection-wide journal-mode change on every request can block
-        # concurrent readers (notably under TestClient and Windows SQLite).
-        conn.execute("PRAGMA foreign_keys=ON;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+    def get_connection(self):
+        if self.remote:
+            try:
+                import libsql
+            except ImportError as exc:
+                raise RuntimeError("Remote libSQL requires the optional 'libsql' package.") from exc
+            conn = _RemoteConnection(libsql.connect(database=self.db_path, auth_token=self.auth_token))
+        else:
+            conn = sqlite3.connect(self.db_path, timeout=30.0)
+            conn.row_factory = sqlite3.Row
+            # WAL mode is enabled once during initialization. Reissuing this
+            # connection-wide journal-mode change on every request can block
+            # concurrent readers (notably under TestClient and Windows SQLite).
+            conn.execute("PRAGMA foreign_keys=ON;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
         try:
             yield conn
         except Exception:
@@ -285,10 +365,25 @@ class DatabaseManager:
             for i, sql in enumerate(MIGRATIONS, start=1):
                 if i > current_version:
                     logger.info(f"Applying database migration #{i}...")
-                    conn.executescript(sql)
+                    if self.remote:
+                        self._execute_remote_script(conn, sql)
+                    else:
+                        conn.executescript(sql)
                     conn.execute("INSERT INTO _migrations (version, applied_at) VALUES (?, ?);",
                                  (i, datetime.now(timezone.utc).isoformat()))
                     conn.commit()
+
+    @staticmethod
+    def _execute_remote_script(conn, script: str) -> None:
+        statement = ""
+        for line in script.splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                if statement.strip():
+                    conn.execute(statement)
+                statement = ""
+        if statement.strip():
+            raise ValueError("Incomplete SQL statement in database migration.")
 
     def save_session(self, session_data: Dict[str, Any]):
         now = datetime.now(timezone.utc).isoformat()

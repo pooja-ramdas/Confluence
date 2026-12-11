@@ -7,7 +7,7 @@ Confluence is an engineering console for runtime diagnostics, network observabil
 
 Architecture and operating details: [architecture](docs/architecture.md) · [API reference](docs/api-reference.md) · [deployment](docs/deployment.md) · [evaluation](docs/evaluation.md) · [security](docs/security.md) · [demo guide](docs/demo-guide.md) · [current status](docs/STATUS.md).
 
-Public web deployment has not been created: the Vercel/Render accounts are not authenticated in this environment and the Render persistent service requires budget approval. The verified Linux x86-64 glibc native prerelease is [v1.0.0-rc.2](https://github.com/pooja-ramdas/Confluence/releases/tag/v1.0.0-rc.2). See [deployment status and prerequisites](docs/deployment.md).
+Public web deployment is not active yet. The Vercel CLI is authenticated; deployment still needs the approved persistent Turso database and Vercel production setup. The free-tier guide records function/worker limitations and Render's sleep/quota limits. The verified Linux x86-64 glibc native prerelease is [v1.0.0-rc.2](https://github.com/pooja-ramdas/Confluence/releases/tag/v1.0.0-rc.2). See [deployment status and prerequisites](docs/deployment.md).
 
 ---
 

@@ -1,24 +1,21 @@
-# Creating this Blueprint provisions a paid 1 CPU/2 GB web service and persistent disk.
-# Do not apply without explicit budget approval. Free disks are ephemeral.
+# Free public demo only. Requires a persistent Turso/libSQL database; Render Free
+# local storage is ephemeral and the service sleeps when idle. Not a production SLA.
 services:
   - type: web
     name: confluence-api
     runtime: docker
-    plan: 1c-2g
+    plan: free
     region: singapore
     dockerfilePath: ./shared/Dockerfile
     dockerContext: .
     healthCheckPath: /ready
-    maxShutdownDelaySeconds: 90
-    disk:
-      name: confluence-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: APP_ENV
         value: production
       - key: DATABASE_URL
-        value: sqlite:////data/confluence.db
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
       - key: DB_RETENTION_DAYS
         value: "14"
       - key: DB_MAX_EVENTS
