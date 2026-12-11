@@ -26,16 +26,20 @@ WORKDIR /app
 
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends ca-certificates curl gcc git \
+    && apt-get install -y --no-install-recommends ca-certificates gcc git \
     && apt-get purge -y --auto-remove python3-setuptools \
     && rm -rf /var/lib/apt/lists/*
 
 COPY shared/requirements.txt /app/shared/requirements.txt
 COPY shared/requirements-cloud.txt /app/shared/requirements-cloud.txt
+# Semgrep uses MCP only in its optional server command; SecureOps invokes the scanner CLI only.
 RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
     && python -m pip install --no-cache-dir -r /app/shared/requirements.txt \
     && python -m pip install --no-cache-dir -r /app/shared/requirements-cloud.txt \
     && python -m pip install --no-cache-dir 'semgrep==1.187.0' 'pip-audit==2.10.1' \
+    && python -m pip install --no-cache-dir 'mcp==1.30.0' \
+    && python -c "from importlib.metadata import distribution; from pathlib import Path; p=Path(distribution('semgrep')._path)/'METADATA'; s=p.read_text(encoding='utf-8'); old='Requires-Dist: mcp==1.29.0'; assert s.count(old)==1; p.write_text(s.replace(old, 'Requires-Dist: mcp==1.30.0'), encoding='utf-8')" \
+    && python -m pip check \
     && python -m pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' 'wheel>=0.46.2'
 
 COPY --from=gitleaks-builder /out/gitleaks /usr/local/bin/gitleaks

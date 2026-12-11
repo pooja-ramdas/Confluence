@@ -288,6 +288,102 @@
       "expires": "2027-02-01",
       "vulnerability_id": "CVE-2026-9538",
       "rationale": "No fixed version is reported by the pinned Trivy vulnerability database for this Debian 13 runtime package. Keep visible in scan artifacts and re-evaluate at the next scheduled scan; expiry is temporary."
+    },
+    {
+      "package": "git",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-105437",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "git",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-111760",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "git",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-114466",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "git-man",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-105437",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "git-man",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-111760",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "git-man",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-114466",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libcurl3t64-gnutls",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-12064",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libcurl3t64-gnutls",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-8458",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libexpat1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-113351",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libexpat1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-115506",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libexpat1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-117610",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libexpat1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-118370",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libexpat1",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-137992",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "libperl5.40",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-9538",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "perl",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-9538",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "perl-modules-5.40",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-9538",
+      "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
     }
   ]
 }
