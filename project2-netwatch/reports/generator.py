@@ -263,28 +263,7 @@ class ReportGenerator:
     ) -> Path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         if not HAVE_REPORTLAB:
-            # Fallback: render HTML as the report content when reportlab is unavailable
-            html_content = ReportGenerator.generate_html_report(
-                session_id=session_id,
-                report_type=report_type,
-                summary=summary,
-                severity=severity,
-                scope=scope,
-                samples=samples,
-                anomalies=anomalies,
-                investigation=investigation
-            )
-            # Write HTML to the requested output path; content is fully valid HTML
-            output_path_html = output_path.with_suffix(".html")
-            with open(output_path_html, "w", encoding="utf-8") as f:
-                f.write(html_content)
-            # Write a minimal PDF stub so callers expecting a .pdf path succeed
-            with open(output_path, "wb") as f:
-                stub = f"%PDF-1.4\n% Confluence Telemetry Report — Fallback (reportlab not installed)\n% Use {output_path_html.name} for the full report\n"
-                f.write(stub.encode("utf-8"))
-                # Pad to minimum expected size
-                f.write(b" " * 2000)
-            return output_path
+            raise RuntimeError("PDF report generation requires the declared 'reportlab' dependency.")
         doc = SimpleDocTemplate(str(output_path), pagesize=letter, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
         styles = getSampleStyleSheet()
 

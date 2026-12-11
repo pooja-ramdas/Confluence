@@ -12,6 +12,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (import.meta.env.PROD && !getApiBase()) throw new ApiError('Backend API URL is not configured. Set VITE_API_BASE_URL in the frontend deployment or configure an API origin in Connection settings.');
   const headers = new Headers(options.headers);
   if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`);
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');

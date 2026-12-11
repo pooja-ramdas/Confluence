@@ -29,6 +29,24 @@ def test_database_manager_accepts_pathlib_path(tmp_path):
     assert not db.remote
     assert Path(db.db_path) == (tmp_path / "path.db").resolve()
 
+def test_metric_samples_can_be_read_incrementally(temp_db):
+    sid = "incremental-sse"
+    base = {
+        "session_id": sid,
+        "unit": "percent",
+        "source_scope": "LIVE",
+        "metric_category": "SYSTEM",
+        "environment": "test",
+        "host_id": "host",
+        "labels": {},
+    }
+    temp_db.save_metric_samples_batch([
+        dict(base, sample_id="a", timestamp_utc="2026-01-01T00:00:00Z", metric_name="cpu", value=1),
+        dict(base, sample_id="b", timestamp_utc="2026-01-01T00:00:00Z", metric_name="mem", value=2),
+        dict(base, sample_id="c", timestamp_utc="2026-01-01T00:00:01Z", metric_name="cpu", value=3),
+    ])
+    assert [x["sample_id"] for x in temp_db.get_metric_samples(session_id=sid, after_timestamp="2026-01-01T00:00:00Z", after_sample_id="a")] == ["b", "c"]
+
 def test_session_and_events_persistence(temp_db):
     session_id = "sess-db-test-001"
     temp_db.save_session({

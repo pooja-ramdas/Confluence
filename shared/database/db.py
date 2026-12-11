@@ -700,7 +700,9 @@ class DatabaseManager:
         source_scope: Optional[str] = None,
         limit: int = 500,
         offset: int = 0,
-        downsample_step: int = 1
+        downsample_step: int = 1,
+        after_timestamp: Optional[str] = None,
+        after_sample_id: str = ""
     ) -> List[Dict[str, Any]]:
         query = "SELECT * FROM metric_samples WHERE 1=1"
         params: List[Any] = []
@@ -713,7 +715,10 @@ class DatabaseManager:
         if source_scope:
             query += " AND source_scope = ?"
             params.append(source_scope)
-        query += " ORDER BY timestamp_utc ASC LIMIT ? OFFSET ?"
+        if after_timestamp:
+            query += " AND (timestamp_utc > ? OR (timestamp_utc = ? AND sample_id > ?))"
+            params.extend([after_timestamp, after_timestamp, after_sample_id])
+        query += " ORDER BY timestamp_utc ASC, sample_id ASC LIMIT ? OFFSET ?"
         params.extend([limit, offset])
 
         with self.get_connection() as conn:

@@ -8,7 +8,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - APP_ENV=production
+      - APP_ENV=development
       - CONFLUENCE_CORS_ORIGINS=${CONFLUENCE_CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
       - API_HOST=0.0.0.0
       - API_PORT=8000

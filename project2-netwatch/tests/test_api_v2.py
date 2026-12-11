@@ -3,9 +3,11 @@ import uuid
 from fastapi.testclient import TestClient
 from shared.api.app import app
 from shared.api.config import settings
+from reports.generator import ReportGenerator
 
 client = TestClient(app)
 AUTH = {"Authorization": f"Bearer {settings.api_auth_token}"}
+ADMIN = {"Authorization": f"Bearer {settings.admin_auth_token}"}
 
 def test_v2_sessions_registration_and_listing():
     sid = f"v2-sess-{uuid.uuid4()}"
@@ -100,7 +102,8 @@ def test_v2_anomalies_and_network_rca():
     assert len(anomalies) >= 1
 
     # Network RCA
-    rca_resp = client.get(f"/api/v2/rca/network/{sid}")
+    assert client.get(f"/api/v2/rca/network/{sid}").status_code == 401
+    rca_resp = client.get(f"/api/v2/rca/network/{sid}", headers=ADMIN)
     assert rca_resp.status_code == 200
     rca = rca_resp.json()
     assert rca["severity"] in ("HIGH", "CRITICAL")
@@ -131,9 +134,13 @@ def test_v2_reports_html_and_pdf():
     assert "Confluence Telemetry Report" in html_resp.text
 
     pdf_resp = client.get(f"/api/v2/reports/{sid}/pdf")
-    assert pdf_resp.status_code == 200
-    assert "application/pdf" in pdf_resp.headers["content-type"]
-    assert len(pdf_resp.content) > 1000
+    if ReportGenerator.has_pdf_renderer():
+        assert pdf_resp.status_code == 200
+        assert "application/pdf" in pdf_resp.headers["content-type"]
+        assert pdf_resp.content.startswith(b"%PDF-")
+        assert len(pdf_resp.content) > 1000
+    else:
+        assert pdf_resp.status_code == 503
 
 def test_v2_replay_control_lifecycle():
     start_resp = client.post("/api/v2/replay/start?scenario=bgp_clear&speed=50.0", headers=AUTH)

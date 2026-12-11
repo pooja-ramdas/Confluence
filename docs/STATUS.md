@@ -1,5 +1,13 @@
 # Confluence Project Status
 
+## Task 5 audit fix checkpoint — 2026-12-11
+- Audited the supplied deployment/test findings against `c3b439e`. The pathlib `DatabaseManager` fix already exists with regression coverage; scanner aggregation already reports partial results without treating them as clean. The previous 57/4-failure preflight is stale: current auth-enabled pytest initially reported 62 passed, 1 failed, 5 skipped.
+- Fixed local Compose's production/Turso guard mismatch; root Vercel config now builds only the Vite frontend, leaving the dependency-heavy FastAPI service on Render. Frontend API calls now explain a missing production API origin; corrected the OpenAPI URL.
+- Protected RCA generation with the admin credential, made report GET side-effect free, capped telemetry batches at 2,000, and changed SSE reads to run off-loop, send only cursor-new samples, detect disconnects, and heartbeat.
+- Removed the fake PDF fallback. The declared ReportLab dependency is constrained below 4.4 because 4.4.3 raised a Python 3.8/OpenSSL `usedforsecurity` TypeError locally; real ReportLab 4.3.1 produced valid PDFs.
+- Checks: `API_AUTH_TOKEN=local-test-api ADMIN_AUTH_TOKEN=local-test-admin python -m pytest -q --tb=short shared/tests/test_database.py shared/tests/test_config.py shared/tests/test_api.py project2-netwatch/tests/test_api_v2.py project3-devsecops/tests/test_scanners.py project3-devsecops/tests/test_agent_lifecycle.py` — 31 passed. (Environment tokens were ephemeral test values.)
+- Still to audit/fix: Render proposal execution/toolchain, replay persistence and actual dataset availability, remote libSQL connection reuse, agent endpoint request blocking, frontend chunking, and full regression/CI. No public deployment URL is verified.
+
 ## Task 5 deployment checkpoint — 2026-12-11
 - Vercel project `confluence` is linked to the repository. Commit `d411eaa` adds `.vercelignore` to keep local caches, tests, and runtime artifacts out of deployments. The production and preview backend builds both failed: the Python function bundle is 353.07 MB; Vercel's deployment limit reported 225 MB. The frontend Vite build completed, but the issued deployment URLs are failed/protected and are not public working links.
 - The API uses scikit-learn/NumPy, Matplotlib, ReportLab, and libSQL. Keep it on the existing Render container blueprint; do not remove Task 2 ML/report functionality to fit a serverless bundle. Render/Turso deployment is not complete. Turso sign-in was handed to the user; no database or service has been provisioned.

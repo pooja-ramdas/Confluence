@@ -1,10 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
-from shared.api.app import app
+from shared.api.app import app, db
 from shared.api.config import settings
 from reports.generator import ReportGenerator
 
 client = TestClient(app)
+ADMIN = {"Authorization": f"Bearer {settings.admin_auth_token}"}
 
 def test_health_and_readiness():
     r1 = client.get("/health")
@@ -132,7 +133,7 @@ def test_trace_retrieval_and_rca_workflow():
     assert mem_res.json()["unmatched_leak_count"] >= 1
 
     # Analyze RCA
-    rca_res = client.post(f"/api/v1/rca/analyze?session_id={session_id}&force_offline=true")
+    rca_res = client.post(f"/api/v1/rca/analyze?session_id={session_id}&force_offline=true", headers=ADMIN)
     assert rca_res.status_code == 200
     rca_data = rca_res.json()
     assert rca_data["severity"] in ("HIGH", "CRITICAL")
@@ -156,3 +157,27 @@ def test_trace_retrieval_and_rca_workflow():
         assert pdf_res.content.startswith(b"%PDF-")
     else:
         assert pdf_res.status_code == 503
+
+def test_rca_requires_admin_auth():
+    response = client.post("/api/v1/rca/analyze?session_id=missing&force_offline=true")
+    assert response.status_code == 401
+
+def test_consolidated_report_get_does_not_persist_generated_rca():
+    import uuid
+    session_id = "read-only-report-" + str(uuid.uuid4())
+    db.save_events_batch([{
+        "event_id": "report-event-" + str(uuid.uuid4()),
+        "session_id": session_id,
+        "sequence_number": 1,
+        "timestamp_us": 1700000000000000,
+        "monotonic_ns": 1,
+        "pid": 123,
+        "tid": 123,
+        "event_type": "FUNCTION_ENTER",
+        "payload": {"function": "report_root", "file": "example.c", "line": 1, "call_depth": 0},
+    }])
+    assert db.get_latest_investigation_by_session(session_id) is None
+    response = client.get("/api/v1/reports/" + session_id)
+    assert response.status_code == 200
+    assert response.json()["rca_investigation"]
+    assert db.get_latest_investigation_by_session(session_id) is None

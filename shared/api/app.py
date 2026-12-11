@@ -10,7 +10,7 @@ import sys
 import tempfile
 import os
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Query, Body, status
+from fastapi import FastAPI, Depends, HTTPException, Query, Body, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, HTMLResponse, Response, StreamingResponse
 
@@ -110,7 +110,7 @@ def readiness_check():
 
 @app.post("/api/v1/traces/ingest", tags=["Telemetry Ingestion"])
 def ingest_traces(
-    events: List[TraceEvent] = Body(...),
+    events: List[TraceEvent] = Body(..., max_length=2000),
     authenticated: bool = Depends(verify_ingest_auth)
 ):
     """
@@ -178,7 +178,8 @@ def get_session_memory_stats(session_id: str):
 @app.post("/api/v1/rca/analyze", response_model=AIInvestigation, tags=["Root Cause Analysis"])
 def analyze_session_rca(
     session_id: str = Query(...),
-    force_offline: bool = Query(False)
+    force_offline: bool = Query(False),
+    _authorized: bool = Depends(verify_admin_auth),
 ):
     """
     Triggers deterministic analysis followed by LLM-backed RCA (or offline mode).
@@ -226,9 +227,8 @@ def get_consolidated_report(session_id: str):
     rca = db.get_latest_investigation_by_session(session_id)
 
     if not rca:
-        # Generate offline RCA on-the-fly
+        # Report retrieval is read-only; do not persist a generated investigation.
         rca_obj = DeterministicAnalyzer.generate_offline_rca(session_id, events)
-        db.save_investigation(rca_obj.model_dump())
         rca = rca_obj.model_dump()
 
     return {
@@ -320,7 +320,7 @@ def download_trace_pdf_report(session_id: str):
 
 @app.post("/api/v2/metrics/ingest", tags=["NetWatch Telemetry Ingestion"])
 def ingest_metrics_batch(
-    samples: List[MetricSample] = Body(...),
+    samples: List[MetricSample] = Body(..., max_length=2000),
     authenticated: bool = Depends(verify_ingest_auth)
 ):
     """
@@ -458,7 +458,7 @@ def resume_replay_session(session_id: str, authenticated: bool = Depends(verify_
     return {"status": "resumed", "session_id": session_id}
 
 @app.get("/api/v2/rca/network/{session_id}", response_model=AIInvestigation, tags=["AI Network RCA"])
-def get_network_rca(session_id: str):
+def get_network_rca(session_id: str, _authorized: bool = Depends(verify_admin_auth)):
     """
     Produces evidence-grounded AI Root Cause Investigation for network/system telemetry session.
     """
@@ -532,18 +532,37 @@ def download_pdf_report(session_id: str):
     )
 
 @app.get("/api/v2/live/stream", tags=["Live Telemetry Streaming"])
-async def stream_live_metrics(session_id: Optional[str] = Query(None)):
+async def stream_live_metrics(request: Request, session_id: Optional[str] = Query(None)):
     """
     Server-Sent Events (SSE) stream for real-time telemetry updates.
     """
     async def event_generator():
-        last_check = datetime.now(timezone.utc).isoformat()
+        last_timestamp = datetime.now(timezone.utc).isoformat()
+        last_sample_id = ""
+        loop = asyncio.get_running_loop()
+        last_heartbeat = loop.time()
         while True:
+            if await request.is_disconnected():
+                break
             await asyncio.sleep(1.0)
-            samples = db.get_metric_samples(session_id=session_id, limit=20)
+            samples = await loop.run_in_executor(
+                None,
+                lambda: db.get_metric_samples(
+                    session_id=session_id,
+                    limit=200,
+                    after_timestamp=last_timestamp,
+                    after_sample_id=last_sample_id,
+                ),
+            )
             if samples:
+                latest = max(samples, key=lambda sample: (sample["timestamp_utc"], sample["sample_id"]))
+                last_timestamp, last_sample_id = latest["timestamp_utc"], latest["sample_id"]
                 payload = json.dumps(samples)
                 yield f"data: {payload}\n\n"
+                last_heartbeat = loop.time()
+            elif loop.time() - last_heartbeat >= 15:
+                yield ": keep-alive\n\n"
+                last_heartbeat = loop.time()
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
