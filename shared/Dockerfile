@@ -37,8 +37,8 @@ RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
     && python -m pip install --no-cache-dir -r /app/shared/requirements.txt \
     && python -m pip install --no-cache-dir -r /app/shared/requirements-cloud.txt \
     && python -m pip install --no-cache-dir 'pip-audit==2.10.1' \
-    && python -m pip check \
-    && python -m pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' 'wheel>=0.46.2'
+    && python -m pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' 'wheel>=0.46.2' 'jaraco.context>=6.1.0' \
+    && python -m pip check
 
 # Isolate Semgrep's CLI dependencies from the API environment; its optional MCP
 # server dependency is security-updated while scanner CLI behavior is validated in CI.

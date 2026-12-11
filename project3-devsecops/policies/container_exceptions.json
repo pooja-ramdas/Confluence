@@ -384,6 +384,20 @@
       "expires": "2027-02-01",
       "vulnerability_id": "CVE-2026-9538",
       "rationale": "Trivy's current image scan reports no fixed version for this exact Debian 13 package/CVE. Keep the finding visible in scan artifacts and reassess before this temporary exception expires."
+    },
+    {
+      "package": "jaraco.context",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-23949",
+      "minimum_runtime_version": "6.1.0",
+      "rationale": "Trivy reports a vulnerable lower image layer, but the final runtime upgrades jaraco.context to the fixed version. CI records and validates the installed runtime version; keep the layer finding visible and remove when base-layer metadata is refreshed."
+    },
+    {
+      "package": "wheel",
+      "expires": "2027-02-01",
+      "vulnerability_id": "CVE-2026-24049",
+      "minimum_runtime_version": "0.46.2",
+      "rationale": "Trivy reports a vulnerable lower image layer, but the final runtime upgrades wheel to the fixed version. CI records and validates the installed runtime version; keep the layer finding visible and remove when base-layer metadata is refreshed."
     }
   ]
 }
