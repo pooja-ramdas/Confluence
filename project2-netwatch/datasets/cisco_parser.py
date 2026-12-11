@@ -89,8 +89,11 @@ def parse_cisco_row(
 
     try:
         ts_val = float(raw_time)
-        # If timestamp is > 1e12, it is in milliseconds or microseconds
-        if ts_val > 1e14:
+        # Cisco exports use nanosecond epoch timestamps; older files may use
+        # microseconds, milliseconds, or seconds.
+        if ts_val > 1e17:
+            epoch_sec = ts_val / 1e9
+        elif ts_val > 1e14:
             epoch_sec = ts_val / 1e6
         elif ts_val > 1e11:
             epoch_sec = ts_val / 1e3

@@ -72,3 +72,10 @@ def test_cisco_row_with_ground_truth_flag():
     assert len(samples) == 1
     assert samples[0]["labels"]["ground_truth_anomaly"] is True
     assert samples[0]["labels"]["anomaly_event"] == "clearBGP"
+
+def test_cisco_nanosecond_epoch_timestamp():
+    samples = parse_cisco_row({
+        "time": "1503019768316000000", "Producer": "leaf5", "bytes-received": "42",
+    }, session_id="nanosecond-session")
+    assert len(samples) == 1
+    assert samples[0]["timestamp_utc"] == "2017-08-18T01:29:28.316000+00:00"
