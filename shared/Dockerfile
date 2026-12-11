@@ -1,3 +1,25 @@
+FROM golang:1.27.3-bookworm AS gitleaks-builder
+ARG GITLEAKS_VERSION=8.30.1
+RUN git clone --depth 1 --branch "v${GITLEAKS_VERSION}" https://github.com/gitleaks/gitleaks.git /src
+WORKDIR /src
+# The upstream release is pinned, but its go.mod contains modules with known
+# fixes available. Build the same release with patched modules and toolchain.
+RUN go get github.com/klauspost/compress@v1.20.2 golang.org/x/crypto@v0.55.0 golang.org/x/text@v0.41.0 \
+    && go mod tidy \
+    && CGO_ENABLED=0 go build -tags gore2regex -trimpath \
+       -ldflags "-s -w -X=github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" \
+       -o /out/gitleaks .
+
+FROM golang:1.27.3-bookworm AS trivy-builder
+ARG TRIVY_VERSION=0.77.0
+RUN git clone --depth 1 --branch "v${TRIVY_VERSION}" https://github.com/aquasecurity/trivy.git /src
+WORKDIR /src
+# Trivy v0.77.0 still pins a vulnerable compression module; raise it to the
+# fixed release before compiling the pinned scanner.
+RUN go get github.com/klauspost/compress@v1.20.2 \
+    && go mod tidy \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=${TRIVY_VERSION}" -o /out/trivy ./cmd/trivy
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -16,20 +38,9 @@ RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
     && python -m pip install --no-cache-dir 'semgrep==1.187.0' 'pip-audit==2.10.1' \
     && python -m pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' 'wheel>=0.46.2'
 
-RUN set -eux; \
-    mkdir -p /usr/local/bin /tmp/secureops-scanners; \
-    curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks_8.30.1_linux_x64.tar.gz; \
-    curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt -o /tmp/gitleaks.sha256; \
-    (cd /tmp && grep 'gitleaks_8.30.1_linux_x64.tar.gz$' gitleaks.sha256 | sha256sum -c -); \
-    tar -xzf /tmp/gitleaks_8.30.1_linux_x64.tar.gz -C /tmp/secureops-scanners gitleaks; \
-    curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o /tmp/trivy_0.76.2_Linux-64bit.tar.gz; \
-    curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_checksums.txt -o /tmp/trivy.sha256; \
-    (cd /tmp && grep 'trivy_0.76.2_Linux-64bit.tar.gz$' trivy.sha256 | sha256sum -c -); \
-    tar -xzf /tmp/trivy_0.76.2_Linux-64bit.tar.gz -C /tmp/secureops-scanners trivy; \
-    install /tmp/secureops-scanners/gitleaks /usr/local/bin/gitleaks; \
-    install /tmp/secureops-scanners/trivy /usr/local/bin/trivy; \
-    rm -rf /tmp/gitleaks_8.30.1_linux_x64.tar.gz /tmp/gitleaks.sha256 /tmp/trivy_0.76.2_Linux-64bit.tar.gz /tmp/trivy.sha256 /tmp/secureops-scanners; \
-    semgrep --version; gitleaks version; trivy --version
+COPY --from=gitleaks-builder /out/gitleaks /usr/local/bin/gitleaks
+COPY --from=trivy-builder /out/trivy /usr/local/bin/trivy
+RUN semgrep --version && gitleaks version && trivy --version
 
 COPY shared /app/shared
 COPY project2-netwatch /app/project2-netwatch
