@@ -62,9 +62,9 @@ class ScanOrchestrator:
 
         # Determine overall status
         statuses = list(scanner_statuses.values())
-        if all(s == "SUCCESS" for s in statuses):
+        if statuses and all(s == "SUCCESS" for s in statuses):
             overall_status = "SUCCESS"
-        elif any(s == "SUCCESS" for s in statuses):
+        elif any(s in ("SUCCESS", "PARTIAL") for s in statuses):
             overall_status = "PARTIAL"
         else:
             overall_status = "FAILED"

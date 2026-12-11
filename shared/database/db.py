@@ -310,6 +310,7 @@ MIGRATIONS = [
 
 class DatabaseManager:
     def __init__(self, db_path: str = "confluence.db", auth_token: Optional[str] = None):
+        db_path = str(db_path)
         self.remote = db_path.startswith("libsql://")
         self.db_path = str(db_path) if self.remote else str(Path(db_path).resolve())
         self.auth_token = auth_token or ""

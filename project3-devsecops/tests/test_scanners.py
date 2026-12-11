@@ -9,8 +9,17 @@ from scanners.gitleaks_scanner import GitleaksScanner
 from scanners.trivy_scanner import TrivyScanner
 from scanners.c_compiler_scanner import CCompilerScanner
 from scanners.orchestrator import ScanOrchestrator
+from scanners.base import BaseScanner, ScanResult
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent / "demo" / "security_fixtures"
+
+class _StatusScanner(BaseScanner):
+    def __init__(self, name, status):
+        super().__init__(name)
+        self.status = status
+
+    def scan(self, target_path, options=None):
+        return ScanResult(self.name, self.status, [])
 
 def test_semgrep_scanner_detects_unsafe_c_constructs():
     scanner = SemgrepScanner()
@@ -83,6 +92,19 @@ def test_orchestrator_deduplication_and_aggregation():
         assert by_scanner["trivy"] > 0
     if SemgrepScanner().cli_path:
         assert by_scanner["semgrep"] > 0
+
+def test_orchestrator_never_calls_partial_scans_clean():
+    res = ScanOrchestrator([
+        _StatusScanner("partial", "PARTIAL"),
+        _StatusScanner("missing", "MISSING_SCANNER"),
+    ]).run_all(str(FIXTURES_DIR))
+    assert res["status"] == "PARTIAL"
+
+    res = ScanOrchestrator([
+        _StatusScanner("failed", "FAILED"),
+        _StatusScanner("missing", "MISSING_SCANNER"),
+    ]).run_all(str(FIXTURES_DIR))
+    assert res["status"] == "FAILED"
 
 def test_scanner_handles_nonexistent_path_explicitly():
     scanner = SemgrepScanner()

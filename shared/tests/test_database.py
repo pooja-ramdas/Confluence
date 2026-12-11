@@ -1,6 +1,7 @@
 import pytest
 import tempfile
 import os
+from pathlib import Path
 from shared.database.db import DatabaseManager
 
 @pytest.fixture
@@ -22,6 +23,11 @@ def test_db_wal_mode_and_migrations(temp_db):
         cur.execute("SELECT COUNT(*) FROM _migrations;")
         migrations_count = cur.fetchone()[0]
         assert migrations_count >= 3
+
+def test_database_manager_accepts_pathlib_path(tmp_path):
+    db = DatabaseManager(tmp_path / "path.db")
+    assert not db.remote
+    assert Path(db.db_path) == (tmp_path / "path.db").resolve()
 
 def test_session_and_events_persistence(temp_db):
     session_id = "sess-db-test-001"
