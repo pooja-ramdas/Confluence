@@ -36,11 +36,19 @@ COPY shared/requirements-cloud.txt /app/shared/requirements-cloud.txt
 RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
     && python -m pip install --no-cache-dir -r /app/shared/requirements.txt \
     && python -m pip install --no-cache-dir -r /app/shared/requirements-cloud.txt \
-    && python -m pip install --no-cache-dir 'semgrep==1.187.0' 'pip-audit==2.10.1' \
-    && python -m pip install --no-cache-dir 'mcp==1.30.0' \
-    && python -c "from importlib.metadata import distribution; from pathlib import Path; p=Path(distribution('semgrep')._path)/'METADATA'; s=p.read_text(encoding='utf-8'); old='Requires-Dist: mcp==1.29.0'; assert s.count(old)==1; p.write_text(s.replace(old, 'Requires-Dist: mcp==1.30.0'), encoding='utf-8')" \
+    && python -m pip install --no-cache-dir 'pip-audit==2.10.1' \
     && python -m pip check \
     && python -m pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' 'wheel>=0.46.2'
+
+# Isolate Semgrep's CLI dependencies from the API environment; its optional MCP
+# server dependency is security-updated while scanner CLI behavior is validated in CI.
+RUN python -m venv /opt/semgrep-venv \
+    && /opt/semgrep-venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/semgrep-venv/bin/pip install --no-cache-dir 'semgrep==1.187.0' \
+    && /opt/semgrep-venv/bin/pip install --no-cache-dir 'mcp==1.30.0' \
+    && /opt/semgrep-venv/bin/python -c "from importlib.metadata import distribution; from pathlib import Path; p=Path(distribution('semgrep')._path)/'METADATA'; s=p.read_text(encoding='utf-8'); old='Requires-Dist: mcp==1.29.0'; assert s.count(old)==1; p.write_text(s.replace(old, 'Requires-Dist: mcp==1.30.0'), encoding='utf-8')" \
+    && /opt/semgrep-venv/bin/pip check \
+    && ln -s /opt/semgrep-venv/bin/semgrep /usr/local/bin/semgrep
 
 COPY --from=gitleaks-builder /out/gitleaks /usr/local/bin/gitleaks
 COPY --from=trivy-builder /out/trivy /usr/local/bin/trivy
