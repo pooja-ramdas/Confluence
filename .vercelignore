@@ -1,0 +1,13 @@
+.cache/
+.venv/
+venv/
+node_modules/
+**/__pycache__/
+**/*.pyc
+shared/tests/
+project2-netwatch/tests/
+project2-netwatch/datasets/raw/
+project3-devsecops/tests/
+.secureops-worktrees/
+scratch/
+traces/*.jsonl
