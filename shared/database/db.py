@@ -7,6 +7,7 @@ import json
 import uuid
 import hashlib
 import logging
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -314,6 +315,7 @@ class DatabaseManager:
         self.remote = db_path.startswith("libsql://")
         self.db_path = str(db_path) if self.remote else str(Path(db_path).resolve())
         self.auth_token = auth_token or ""
+        self._remote_local = threading.local()
         if self.remote:
             if not self.auth_token:
                 raise ValueError("TURSO_AUTH_TOKEN is required for a libSQL database URL.")
@@ -333,7 +335,10 @@ class DatabaseManager:
                 import libsql
             except ImportError as exc:
                 raise RuntimeError("Remote libSQL requires the optional 'libsql' package.") from exc
-            conn = _RemoteConnection(libsql.connect(database=self.db_path, auth_token=self.auth_token))
+            conn = getattr(self._remote_local, "connection", None)
+            if conn is None:
+                conn = _RemoteConnection(libsql.connect(database=self.db_path, auth_token=self.auth_token))
+                self._remote_local.connection = conn
         else:
             conn = sqlite3.connect(self.db_path, timeout=30.0)
             conn.row_factory = sqlite3.Row
@@ -348,7 +353,8 @@ class DatabaseManager:
             conn.rollback()
             raise
         finally:
-            conn.close()
+            if not self.remote:
+                conn.close()
 
     def _init_db(self):
         with self.get_connection() as conn:
@@ -647,6 +653,37 @@ class DatabaseManager:
             ))
             conn.commit()
         return session_id
+
+    def get_netwatch_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM netwatch_sessions WHERE session_id = ?", (session_id,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            result = dict(row)
+            result["config"] = json.loads(result.pop("config_json") or "{}")
+            return result
+
+    def update_netwatch_session_status(self, session_id: str, new_status: str) -> bool:
+        ended_at = datetime.now(timezone.utc).isoformat() if new_status in {"COMPLETED", "FAILED", "STOPPED"} else None
+        with self.get_connection() as conn:
+            cur = conn.execute(
+                "UPDATE netwatch_sessions SET status = ?, end_time_utc = COALESCE(?, end_time_utc) WHERE session_id = ?",
+                (new_status, ended_at, session_id),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+
+    def mark_interrupted_replays_failed(self) -> int:
+        with self.get_connection() as conn:
+            cur = conn.execute(
+                "UPDATE netwatch_sessions SET status = 'FAILED', end_time_utc = ? "
+                "WHERE source_scope = 'CISCO_REPLAY' AND status IN ('ACTIVE', 'PAUSED')",
+                (datetime.now(timezone.utc).isoformat(),),
+            )
+            conn.commit()
+            return cur.rowcount
 
     def list_netwatch_sessions(self, source_scope: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
         with self.get_connection() as conn:

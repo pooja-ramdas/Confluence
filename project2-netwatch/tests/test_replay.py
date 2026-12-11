@@ -33,3 +33,13 @@ def test_replay_samples_stream():
     streamed = ctrl.replay_samples(dummy_generator())
     assert streamed == 5
     assert ctrl.samples_streamed == 5
+
+def test_replay_fails_when_backend_rejects_a_batch(monkeypatch):
+    controller = ReplayController(session_id="failed-upload", batch_size=1)
+    monkeypatch.setattr(controller, "_send_batch", lambda batch: False)
+
+    def samples():
+        yield {"timestamp_utc": "2026-01-01T00:00:00+00:00"}
+
+    with pytest.raises(RuntimeError, match="not accepted"):
+        controller.replay_samples(samples())

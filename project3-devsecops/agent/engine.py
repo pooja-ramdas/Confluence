@@ -55,10 +55,10 @@ class SecureOpsAgentEngine:
         self.remediation_gen = RemediationGenerator(self.repo_root)
         self.llm = LLMAdapter()
 
-    def run(self, target_rel_path: str = ".", trigger_event: str = "manual_invocation") -> AgentRun:
+    def run(self, target_rel_path: str = ".", trigger_event: str = "manual_invocation", run_id: Optional[str] = None) -> AgentRun:
         """Executes the full agent lifecycle against the repository."""
         state_machine = AgentStateMachine(AgentState.TRIGGER)
-        run_id = str(uuid.uuid4())
+        run_id = run_id or str(uuid.uuid4())
         tool_call_audits: List[ToolCallAudit] = []
         proposals: List[RemediationProposal] = []
         tool_call_count = 0
@@ -80,7 +80,16 @@ class SecureOpsAgentEngine:
             proposals=[],
             started_at_utc=start_time_utc
         )
-        self.db.create_agent_run(agent_run.dict())
+        if self.db.get_agent_run(run_id):
+            self.db.update_agent_run(run_id, {
+                "repository": repository,
+                "commit_sha": commit_sha,
+                "mode": self.mode.value,
+                "current_state": state_machine.current_state.value,
+                "started_at_utc": start_time_utc,
+            })
+        else:
+            self.db.create_agent_run(agent_run.dict())
 
         def record_tool_call(tool_name: str, args: Dict[str, Any], result_summary: str, duration_ms: float, status: str = "SUCCESS"):
             nonlocal tool_call_count

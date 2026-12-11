@@ -9,8 +9,9 @@ import asyncio
 import sys
 import tempfile
 import os
+import uuid
 from pathlib import Path
-from fastapi import FastAPI, Depends, HTTPException, Query, Body, Request, status
+from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, Query, Body, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, HTMLResponse, Response, StreamingResponse
 
@@ -39,6 +40,8 @@ from agent.proposal_executor import apply_approved_proposal, ProposalExecutionEr
 
 from anomaly_detection.engine import AnomalyEngine
 from reports.generator import ReportGenerator
+from tools.security_validator import SecurityValidationError, validate_safe_path
+from replay_engine import ReplayController
 
 app = FastAPI(
     title=settings.app_name,
@@ -67,6 +70,11 @@ db = DatabaseManager(settings.get_db_file_path(), auth_token=settings.turso_auth
 llm_adapter = LLMAdapter()
 anomaly_engine = AnomalyEngine()
 active_replay_sessions: Dict[str, Any] = {}
+
+@app.on_event("startup")
+def mark_interrupted_replays():
+    # Dataset iterators are process-local; a restart must not leave stale ACTIVE sessions.
+    db.mark_interrupted_replays_failed()
 
 @app.get("/health", tags=["Health"])
 def health_check():
@@ -416,23 +424,49 @@ def get_anomaly_detail(anomaly_id: str):
         raise HTTPException(status_code=404, detail="Anomaly event not found.")
     return a
 
-@app.post("/api/v2/replay/start", tags=["Historical Replay"])
+def _run_cisco_replay(session_id: str, csv_path: Path, ground_truth_path: Optional[Path]):
+    from datasets.cisco_parser import stream_cisco_csv
+    replay = active_replay_sessions[session_id]
+    try:
+        samples = stream_cisco_csv(csv_path, session_id=session_id, ground_truth_path=ground_truth_path)
+        count = replay["controller"].replay_samples(samples)
+        if count == 0:
+            raise RuntimeError("The selected Cisco telemetry file contained no supported samples")
+        db.update_netwatch_session_status(session_id, "COMPLETED")
+        replay["status"] = "COMPLETED"
+    except Exception as exc:
+        db.update_netwatch_session_status(session_id, "FAILED")
+        replay["status"] = "FAILED"
+        replay["error"] = str(exc)[:300]
+
+@app.post("/api/v2/replay/start", status_code=status.HTTP_202_ACCEPTED, tags=["Historical Replay"])
 def start_replay_session(
+    background_tasks: BackgroundTasks,
     scenario: str = Query("bgp_clear", description="bgp_clear or port_flap"),
     speed: float = Query(10.0, ge=0.1, le=1000.0),
     session_id: Optional[str] = Query(None),
-    authenticated: bool = Depends(verify_ingest_auth)
+    _authorized: bool = Depends(verify_admin_auth)
 ):
-    """
-    Initializes a background historical replay session.
-    """
-    sid = session_id or f"replay-{scenario}-{int(datetime.now(timezone.utc).timestamp())}"
-    active_replay_sessions[sid] = {
-        "scenario": scenario,
-        "speed": speed,
-        "status": "RUNNING",
-        "started_at": datetime.now(timezone.utc).isoformat()
-    }
+    if scenario not in {"bgp_clear", "port_flap"}:
+        raise HTTPException(status_code=422, detail="scenario must be bgp_clear or port_flap")
+    configured_path = settings.cisco_bgp_clear_csv if scenario == "bgp_clear" else settings.cisco_port_flap_csv
+    if not configured_path:
+        raise HTTPException(status_code=503, detail="Cisco replay data is not configured; provide the licensed dataset CSV through the matching CISCO_*_CSV setting.")
+    csv_path = Path(configured_path).resolve()
+    if not csv_path.is_file():
+        raise HTTPException(status_code=503, detail="Configured Cisco replay CSV is unavailable on this service.")
+    sid = session_id or f"replay-{scenario}-{uuid.uuid4()}"
+    if db.get_netwatch_session(sid):
+        raise HTTPException(status_code=409, detail="Replay session ID already exists")
+    data_dir = Path(os.getenv("CISCO_DATASET_DIR", str(_p2_path / "datasets" / "raw"))).resolve()
+    truth_name = "bgpclear_ground_truth.txt" if scenario == "bgp_clear" else "portflap_casedata.txt"
+    controller = ReplayController(
+        session_id=sid,
+        speed_multiplier=speed,
+        backend_url="http://127.0.0.1:{}/api/v2/metrics/ingest".format(os.getenv("PORT", settings.api_port)),
+        auth_token=settings.api_auth_token,
+    )
+    active_replay_sessions[sid] = {"scenario": scenario, "speed": speed, "status": "ACTIVE", "controller": controller}
     db.register_netwatch_session({
         "session_id": sid,
         "host_id": "cisco-telemetry",
@@ -441,20 +475,28 @@ def start_replay_session(
         "status": "ACTIVE",
         "config": {"scenario": scenario, "speed": speed}
     })
+    truth_path = data_dir / truth_name
+    background_tasks.add_task(_run_cisco_replay, sid, csv_path, truth_path if truth_path.is_file() else None)
     return {"status": "started", "session_id": sid, "scenario": scenario, "speed": speed}
 
 @app.post("/api/v2/replay/{session_id}/pause", tags=["Historical Replay"])
-def pause_replay_session(session_id: str, authenticated: bool = Depends(verify_ingest_auth)):
-    if session_id not in active_replay_sessions:
+def pause_replay_session(session_id: str, _authorized: bool = Depends(verify_admin_auth)):
+    replay = active_replay_sessions.get(session_id)
+    if not replay or replay["status"] != "ACTIVE":
         raise HTTPException(status_code=404, detail="Replay session not found.")
-    active_replay_sessions[session_id]["status"] = "PAUSED"
+    replay["controller"].pause()
+    replay["status"] = "PAUSED"
+    db.update_netwatch_session_status(session_id, "PAUSED")
     return {"status": "paused", "session_id": session_id}
 
 @app.post("/api/v2/replay/{session_id}/resume", tags=["Historical Replay"])
-def resume_replay_session(session_id: str, authenticated: bool = Depends(verify_ingest_auth)):
-    if session_id not in active_replay_sessions:
+def resume_replay_session(session_id: str, _authorized: bool = Depends(verify_admin_auth)):
+    replay = active_replay_sessions.get(session_id)
+    if not replay or replay["status"] != "PAUSED":
         raise HTTPException(status_code=404, detail="Replay session not found.")
-    active_replay_sessions[session_id]["status"] = "RUNNING"
+    replay["controller"].resume()
+    replay["status"] = "ACTIVE"
+    db.update_netwatch_session_status(session_id, "ACTIVE")
     return {"status": "resumed", "session_id": session_id}
 
 @app.get("/api/v2/rca/network/{session_id}", response_model=AIInvestigation, tags=["AI Network RCA"])
@@ -638,26 +680,44 @@ def get_security_finding_by_id(finding_id: str, _authorized: bool = Depends(veri
         raise HTTPException(status_code=404, detail=f"Security finding '{finding_id}' not found.")
     return finding
 
-@app.post("/api/v3/agent/run", tags=["SecureOps Agent"])
-def trigger_agent_run(payload: Dict[str, Any] = Body(...), _authorized: bool = Depends(verify_admin_auth)):
+@app.post("/api/v3/agent/run", status_code=status.HTTP_202_ACCEPTED, tags=["SecureOps Agent"])
+def trigger_agent_run(background_tasks: BackgroundTasks, payload: Dict[str, Any] = Body(...), _authorized: bool = Depends(verify_admin_auth)):
     """
     Triggers an autonomous DevSecOps agent run.
     Accepts target_path (default '.') and mode ('READ_ONLY', 'APPROVAL_GATED', 'AUTONOMOUS_REMEDIATION').
     """
     target_path = payload.get("target_path", ".")
+    if not isinstance(target_path, str) or not target_path or len(target_path) > 500:
+        raise HTTPException(status_code=422, detail="target_path must be a non-empty repository-relative path of at most 500 characters")
     mode_str = payload.get("mode", "APPROVAL_GATED").upper()
     try:
         mode = AgentMode(mode_str)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Unsupported agent mode") from exc
 
+    try:
+        resolved_target = validate_safe_path(target_path, str(_repo_root))
+    except SecurityValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not resolved_target.exists():
+        raise HTTPException(status_code=422, detail="Target path does not exist in the authorized repository")
+
     engine = SecureOpsAgentEngine(
         repo_root=str(_repo_root),
         db=db,
         mode=mode
     )
-    run_result = engine.run(target_rel_path=target_path, trigger_event="api_request")
-    return run_result.dict()
+    run_id = str(uuid.uuid4())
+    started = datetime.now(timezone.utc).isoformat()
+    db.create_agent_run({
+        "run_id": run_id,
+        "repository": Path(_repo_root).name,
+        "mode": mode.value,
+        "current_state": "TRIGGER",
+        "started_at_utc": started,
+    })
+    background_tasks.add_task(engine.run, target_path, "api_request", run_id)
+    return {"run_id": run_id, "mode": mode.value, "current_state": "TRIGGER", "status": "queued"}
 
 @app.get("/api/v3/agent/runs", tags=["SecureOps Agent"])
 def list_agent_runs(limit: int = Query(50, le=200), _authorized: bool = Depends(verify_admin_auth)):

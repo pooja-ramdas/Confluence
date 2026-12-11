@@ -142,15 +142,12 @@ def test_v2_reports_html_and_pdf():
     else:
         assert pdf_resp.status_code == 503
 
-def test_v2_replay_control_lifecycle():
-    start_resp = client.post("/api/v2/replay/start?scenario=bgp_clear&speed=50.0", headers=AUTH)
-    assert start_resp.status_code == 200
-    sid = start_resp.json()["session_id"]
+def test_v2_replay_requires_a_real_configured_dataset(monkeypatch):
+    monkeypatch.setattr(settings, "cisco_bgp_clear_csv", None)
+    start_resp = client.post("/api/v2/replay/start?scenario=bgp_clear&speed=50.0", headers=ADMIN)
+    assert start_resp.status_code == 503
+    assert "dataset CSV" in start_resp.json()["detail"]
 
-    pause_resp = client.post(f"/api/v2/replay/{sid}/pause", headers=AUTH)
-    assert pause_resp.status_code == 200
-    assert pause_resp.json()["status"] == "paused"
-
-    resume_resp = client.post(f"/api/v2/replay/{sid}/resume", headers=AUTH)
-    assert resume_resp.status_code == 200
-    assert resume_resp.json()["status"] == "resumed"
+def test_v2_replay_requires_admin_credentials():
+    response = client.post("/api/v2/replay/start?scenario=bgp_clear")
+    assert response.status_code == 401

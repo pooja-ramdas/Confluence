@@ -2,6 +2,8 @@
 FastAPI application configuration and settings.
 """
 
+from typing import Optional
+
 try:
     from pydantic_settings import BaseSettings
 except ImportError:
@@ -21,6 +23,8 @@ class Settings(BaseSettings):
     turso_auth_token: str = ""
     db_retention_days: int = 14
     db_max_events: int = 500000
+    cisco_bgp_clear_csv: Optional[str] = None
+    cisco_port_flap_csv: Optional[str] = None
 
     def get_db_file_path(self) -> str:
         if self.database_url.startswith("libsql://"):

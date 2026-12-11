@@ -112,11 +112,13 @@ class ReplayController:
             self.samples_streamed += 1
 
             if len(batch) >= self.batch_size:
-                self._send_batch(batch)
+                if not self._send_batch(batch):
+                    raise RuntimeError("Cisco replay batch was not accepted by the backend")
                 batch = []
 
         if batch:
-            self._send_batch(batch)
+            if not self._send_batch(batch):
+                raise RuntimeError("Cisco replay batch was not accepted by the backend")
 
         logger.info(f"Replay completed: {self.samples_streamed} samples in {self.batches_sent} batches")
         return self.samples_streamed

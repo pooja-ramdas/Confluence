@@ -52,9 +52,10 @@ def test_v3_agent_run_trigger_and_listing():
         "mode": "READ_ONLY"
     }
     resp = client.post("/api/v3/agent/run", json=payload)
-    assert resp.status_code == 200
+    assert resp.status_code == 202
     run_data = resp.json()
     assert "run_id" in run_data
+    assert run_data["status"] == "queued"
     run_id = run_data["run_id"]
     assert run_data["mode"] == "READ_ONLY"
 
@@ -68,6 +69,10 @@ def test_v3_agent_run_trigger_and_listing():
     timeline_resp = client.get(f"/api/v3/agent/runs/{run_id}/timeline")
     assert timeline_resp.status_code == 200
     assert isinstance(timeline_resp.json(), list)
+
+def test_v3_agent_run_rejects_out_of_repository_target():
+    response = client.post("/api/v3/agent/run", json={"target_path": "../../Windows/System32", "mode": "READ_ONLY"})
+    assert response.status_code == 422
 
 def test_v3_proposal_approval_and_rejection():
     # Insert dummy proposal to test approval API
