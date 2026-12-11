@@ -75,6 +75,11 @@ def test_v2_metrics_ingest_and_timeseries():
     assert snap_resp.status_code == 200
     assert "system.cpu.utilization_pct" in snap_resp.json()
 
+def test_v2_metrics_ingest_rejects_oversized_batches():
+    payload = [{"metric_name": "system.cpu.utilization_pct", "value": 1.0}] * 2001
+    response = client.post("/api/v2/metrics/ingest", json=payload, headers=AUTH)
+    assert response.status_code == 422
+
 def test_v2_anomalies_and_network_rca():
     sid = f"v2-anom-{uuid.uuid4()}"
     hid = f"test-box-rca-{uuid.uuid4()}"

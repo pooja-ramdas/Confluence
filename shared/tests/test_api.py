@@ -1,6 +1,7 @@
+import asyncio
 import pytest
 from fastapi.testclient import TestClient
-from shared.api.app import app, db
+from shared.api.app import app, db, stream_live_metrics
 from shared.api.config import settings
 from reports.generator import ReportGenerator
 
@@ -181,3 +182,35 @@ def test_consolidated_report_get_does_not_persist_generated_rca():
     assert response.status_code == 200
     assert response.json()["rca_investigation"]
     assert db.get_latest_investigation_by_session(session_id) is None
+
+@pytest.mark.asyncio
+async def test_live_sse_reads_off_loop_and_advances_cursor(monkeypatch):
+    sample = {"sample_id": "sse-1", "timestamp_utc": "2026-01-01T00:00:01Z", "value": 1}
+    calls = []
+
+    def read_samples(**kwargs):
+        calls.append(kwargs)
+        return [sample] if len(calls) == 1 else []
+
+    async def no_wait(_seconds):
+        return None
+
+    class DisconnectAfterOneEmptyPoll:
+        def __init__(self):
+            self.checks = 0
+
+        async def is_disconnected(self):
+            self.checks += 1
+            return self.checks > 2
+
+    monkeypatch.setattr(db, "get_metric_samples", read_samples)
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+    response = await stream_live_metrics(DisconnectAfterOneEmptyPoll(), "sse-test")
+    iterator = response.body_iterator
+    frame = await iterator.__anext__()
+    assert "sse-1" in (frame.decode("utf-8") if isinstance(frame, bytes) else frame)
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()
+    assert len(calls) == 2
+    assert calls[1]["after_timestamp"] == sample["timestamp_utc"]
+    assert calls[1]["after_sample_id"] == sample["sample_id"]
