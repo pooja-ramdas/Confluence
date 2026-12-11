@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { getApiBase } from './api/client';
+import { requireApiBase, getApiBase } from './api/client';
 import { Loading, Shell, useApi } from './components/Shared';
 import Home from './pages/Home';
 
@@ -15,7 +15,7 @@ const Connection = lazy(() => import('./pages/Connection'));
 export default function App() {
   const [authorized, setAuthorized] = useState(false);
   const [apiBase, setApiOrigin] = useState(getApiBase());
-  const health = useApi(signal => fetch(`${getApiBase()}/health`, {signal}).then(response => { if (!response.ok) throw new Error(`${response.status} ${response.statusText}`); return response.json() as Promise<{status: string}>; }), [], 15000);
+  const health = useApi(signal => fetch(`${requireApiBase()}/health`, {signal}).then(response => { if (!response.ok) throw new Error(`${response.status} ${response.statusText}`); return response.json() as Promise<{status: string}>; }), [], 15000);
   return <BrowserRouter><Shell connected={health.data ? true : health.error ? false : null} apiBase={apiBase}>
     <Suspense fallback={<Loading label="Loading module" />}>
       <Routes>

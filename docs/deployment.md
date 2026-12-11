@@ -2,7 +2,7 @@
 
 ## Status
 
-No public deployment is active yet. Vercel CLI authentication is restored, but this repository is not linked to a Vercel project. The Turso database still needs to be created and its access token stored in Vercel; only free tiers are authorized.
+No public deployment is active yet. The repository is linked to Vercel and the `confluence-prod` Turso database exists. Render's Confluence API service has not been provisioned; only the previously approved free tiers are authorized.
 
 The Linux x86-64 glibc native package is available as the [v1.0.0-rc.2 prerelease](https://github.com/pooja-ramdas/Confluence/releases/tag/v1.0.0-rc.2). It is a prerelease while cloud deployment and final end-to-end acceptance remain incomplete.
 
@@ -10,8 +10,9 @@ The local Windows-native deployment is verified at `http://localhost:8080`, with
 
 ## Production layout
 
-- **Vercel multi-service project:** Root `vercel.json` defines `frontend` (Vite at `dashboard/frontend`) and `confluence_api` (FastAPI at `shared.api.app:app`). The frontend calls the API at same-origin `/api/*`; FastAPI docs/schema live at `/api/docs` and `/api/openapi.json` to avoid the UI's `/docs` route. Health and readiness are routed at `/health`, `/health/*`, and `/ready`. Vercel build uses no external API origin.
-- **Backend persistence and credentials:** Production requires `APP_ENV=production`, persistent `DATABASE_URL=libsql://...`, `TURSO_AUTH_TOKEN`, and distinct `API_AUTH_TOKEN` and `ADMIN_AUTH_TOKEN` in Vercel's encrypted environment settings. Keep provider keys out of `VITE_*` values and source control. The API must not be deployed with default local SQLite on ephemeral function storage.
+- **Vercel frontend:** Root `vercel.json` builds only the React/Vite static frontend from `dashboard/frontend`. Its SPA fallback serves client routes. Do not deploy FastAPI as a Vercel function: its ML, PDF, database and scanner dependencies exceed the function bundle limit and long-running work needs a container.
+- **Render API:** Deploy `render.yaml` as a Free Docker web service. It exposes `/health`, `/ready`, `/api/docs` and the versioned API on the Render HTTPS origin. Configure `DATABASE_URL=libsql://...`, `TURSO_AUTH_TOKEN`, and separate generated `API_AUTH_TOKEN` and `ADMIN_AUTH_TOKEN` as Render environment secrets. Set `CONFLUENCE_CORS_ORIGINS` to the exact Vercel production origin. Do not put credentials in `VITE_*` values or source control.
+- **Frontend API configuration:** Set Vercel's production build variable `VITE_API_BASE_URL` to the Render API origin (for example, `https://confluence-api.onrender.com`, using the actual assigned hostname). If missing, the UI reports a configuration error instead of interpreting the SPA HTML as an API response.
 - **Long-running work:** Vercel functions are request-bounded and do not host persistent native collectors or reliable long-running scanner/remediation jobs. `render.yaml` remains the container deployment for those operations; Render Free sleeps and its filesystem is ephemeral, so it also requires Turso and its documented free-tier limits.
 - **Storage/cost:** Render Free local files are ephemeral, the web service sleeps after 15 idle minutes, and Render says Free instances are not for production. Render Free Postgres expires after 30 days, so it is not used. The authorized no-cost design uses Turso Free for persistent SQLite-compatible data; current listed limits are 5 GB storage and 10 million row writes per month. Exceeding free limits must not enable paid overages. These free limits and service constraints are documented by [Render](https://render.com/docs/free) and [Turso](https://turso.tech/pricing).
 - **AI:** The blueprint starts in `LLM_PROVIDER=offline`; RCA remains labeled deterministic/rule-based. Configure a provider and secret key only after account owner supplies one. No real LLM credentials are available in this environment.
@@ -19,10 +20,12 @@ The local Windows-native deployment is verified at `http://localhost:8080`, with
 
 ## Deploy
 
-1. Create the approved free Turso database; keep its `libsql://` URL and database token private.
-2. In Vercel, import this repository with root at `.`, and set `APP_ENV=production`, `DATABASE_URL`, `TURSO_AUTH_TOKEN`, and distinct random `API_AUTH_TOKEN` and `ADMIN_AUTH_TOKEN` for Production.
-3. Deploy the root `vercel.json` as a Services project. The Vite build defaults to same-origin `/api` calls; do not set `VITE_API_BASE_URL` for this layout.
-4. Verify `/health`, `/ready`, `/api/docs`, actual API reads, report downloads, and database persistence after a function cold start. Keep native collection and long-running SecureOps execution on the Linux host or a persistent worker.
+1. In Render, create the service from `render.yaml`. Use the existing Turso `libsql://` database URL and a database-scoped read/write token; keep both private. Keep AI in offline mode unless a provider credential is deliberately configured.
+2. After Render assigns the service host, set its exact Vercel origin in `CONFLUENCE_CORS_ORIGINS`. Confirm the Render service is healthy at `/health` and `/ready`.
+3. In Vercel, import the repository at root `.`, set Production `VITE_API_BASE_URL` to the assigned Render origin, and deploy the static frontend.
+4. Verify the public Vercel page, frontend-to-API requests, `/api/docs` on Render, report downloads, and Turso writes/reads after a backend restart. Keep native collection and long-running privileged execution on an authorized Linux host or worker.
+
+Cisco replay is disabled unless `CISCO_BGP_CLEAR_CSV` and/or `CISCO_PORT_FLAP_CSV` points to a licensed dataset file available to the API container. Without those files, the API returns 503 rather than creating an empty replay session.
 
 ## Local Docker
 

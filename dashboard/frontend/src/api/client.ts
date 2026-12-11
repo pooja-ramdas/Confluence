@@ -2,6 +2,10 @@ import type { AgentRun, Anomaly, CallTreeNode, Investigation, MemoryStats, Metri
 
 export const DEFAULT_API_BASE = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8000');
 export function getApiBase() { return (localStorage.getItem('confluence.apiBase') || DEFAULT_API_BASE).replace(/\/$/, ''); }
+export function requireApiBase(production = import.meta.env.PROD, base = getApiBase()) {
+  if (production && !base) throw new ApiError('Backend API URL is not configured. Set VITE_API_BASE_URL in the frontend deployment or configure an API origin in Connection settings.');
+  return base;
+}
 export function setApiBase(value: string) { localStorage.setItem('confluence.apiBase', value.trim().replace(/\/$/, '')); }
 let bearerToken = '';
 export function setBearerToken(value: string) { bearerToken = value.trim(); }
@@ -12,12 +16,12 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  if (import.meta.env.PROD && !getApiBase()) throw new ApiError('Backend API URL is not configured. Set VITE_API_BASE_URL in the frontend deployment or configure an API origin in Connection settings.');
+  const base = requireApiBase();
   const headers = new Headers(options.headers);
   if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`);
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   let response: Response;
-  try { response = await fetch(`${getApiBase()}${path}`, { ...options, headers }); }
+  try { response = await fetch(`${base}${path}`, { ...options, headers }); }
   catch (error) { throw new ApiError(error instanceof Error ? error.message : 'Backend unavailable'); }
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`;
@@ -28,9 +32,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 }
 
 export async function download(path: string, filename: string) {
+  const base = requireApiBase();
   const headers = new Headers(); if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`);
   let response: Response;
-  try { response = await fetch(`${getApiBase()}${path}`, { headers }); }
+  try { response = await fetch(`${base}${path}`, { headers }); }
   catch (error) { throw new ApiError(error instanceof Error ? error.message : 'Backend unavailable'); }
   if (!response.ok) throw new ApiError(`${response.status} ${response.statusText}`, response.status);
   const url = URL.createObjectURL(await response.blob());
@@ -39,9 +44,10 @@ export async function download(path: string, filename: string) {
 }
 
 export async function authorizedText(path: string): Promise<string> {
+  const base = requireApiBase();
   const headers = new Headers(); if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`);
   let response: Response;
-  try { response = await fetch(`${getApiBase()}${path}`, {headers}); }
+  try { response = await fetch(`${base}${path}`, {headers}); }
   catch (error) { throw new ApiError(error instanceof Error ? error.message : 'Backend unavailable'); }
   if (!response.ok) throw new ApiError(`${response.status} ${response.statusText}`, response.status);
   return response.text();
@@ -71,7 +77,9 @@ export const endpoints = {
 
 export function subscribeLiveMetrics(sessionId: string | undefined, onSamples: (samples: MetricSample[]) => void, onState: (connected: boolean) => void) {
   const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
-  const source = new EventSource(`${getApiBase()}/api/v2/live/stream${query}`);
+  let base: string;
+  try { base = requireApiBase(); } catch { onState(false); return () => undefined; }
+  const source = new EventSource(`${base}/api/v2/live/stream${query}`);
   source.onopen = () => onState(true);
   source.onmessage = (event) => { try { onSamples(JSON.parse(event.data) as MetricSample[]); } catch { /* ignore malformed stream frame */ } };
   source.onerror = () => onState(false);

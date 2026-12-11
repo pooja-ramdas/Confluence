@@ -18,17 +18,17 @@ RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
 
 RUN set -eux; \
     mkdir -p /usr/local/bin /tmp/secureops-scanners; \
-    curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz; \
+    curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks_8.30.1_linux_x64.tar.gz; \
     curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt -o /tmp/gitleaks.sha256; \
     (cd /tmp && grep 'gitleaks_8.30.1_linux_x64.tar.gz$' gitleaks.sha256 | sha256sum -c -); \
-    tar -xzf /tmp/gitleaks.tar.gz -C /tmp/secureops-scanners gitleaks; \
-    curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o /tmp/trivy.tar.gz; \
+    tar -xzf /tmp/gitleaks_8.30.1_linux_x64.tar.gz -C /tmp/secureops-scanners gitleaks; \
+    curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o /tmp/trivy_0.76.2_Linux-64bit.tar.gz; \
     curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_checksums.txt -o /tmp/trivy.sha256; \
     (cd /tmp && grep 'trivy_0.76.2_Linux-64bit.tar.gz$' trivy.sha256 | sha256sum -c -); \
-    tar -xzf /tmp/trivy.tar.gz -C /tmp/secureops-scanners trivy; \
+    tar -xzf /tmp/trivy_0.76.2_Linux-64bit.tar.gz -C /tmp/secureops-scanners trivy; \
     install /tmp/secureops-scanners/gitleaks /usr/local/bin/gitleaks; \
     install /tmp/secureops-scanners/trivy /usr/local/bin/trivy; \
-    rm -rf /tmp/gitleaks.tar.gz /tmp/gitleaks.sha256 /tmp/trivy.tar.gz /tmp/trivy.sha256 /tmp/secureops-scanners; \
+    rm -rf /tmp/gitleaks_8.30.1_linux_x64.tar.gz /tmp/gitleaks.sha256 /tmp/trivy_0.76.2_Linux-64bit.tar.gz /tmp/trivy.sha256 /tmp/secureops-scanners; \
     semgrep --version; gitleaks version; trivy --version
 
 COPY shared /app/shared

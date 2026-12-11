@@ -10,7 +10,7 @@ npm ci
 npm run dev
 ```
 
-Set `VITE_API_BASE_URL` before starting Vite when the API is not at `http://localhost:8000`. Use a local environment variable, never a privileged token in a Vite variable. Run `npm run typecheck`, `npm run lint`, `npm test -- --run`, and `npm run build`.
+Set `VITE_API_BASE_URL` to the FastAPI origin when the API is not at `http://localhost:8000`. Production Vercel builds require this variable and use the separately deployed Render API. Use a local environment variable; never put privileged credentials in a Vite variable. Run `npm run typecheck`, `npm run lint`, `npm test -- --run`, and `npm run build`.
 
 ## Integrated Compose
 

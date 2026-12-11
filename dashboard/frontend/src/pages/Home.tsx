@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom';
-import { Tetrahedron } from '../components/Tetrahedron';
+import { lazy, Suspense } from 'react';
 import { navigation } from '../components/Shared';
 import { getApiBase } from '../api/client';
+
+const Tetrahedron = lazy(() => import('../components/Tetrahedron').then(module => ({default: module.Tetrahedron})));
 
 const modules = [
   {id: '01', title: 'CallTrace-C', path: '/calltrace', desc: 'Native function traces, memory lifecycles and evidence-linked root cause analysis.'},
@@ -16,7 +18,7 @@ export default function Home() {
       <p className="hero-body">One evidence chain from native execution to network behavior to secure change review.</p>
       <div className="hero-actions"><Link className="button button--primary" to="/overview">Explore system overview <span>↗</span></Link><a className="button button--quiet" href="https://github.com/pooja-ramdas/Confluence" target="_blank" rel="noreferrer">Repository <span>↗</span></a></div>
       <div className="hero-note"><span className="state-dot" /> Dashboard reads from the configured FastAPI service. Recorded sessions are labeled by their source.</div>
-    </div><div className="hero-object"><div className="object-index micro">FIG 00 / CONVERGENCE MARK</div><Tetrahedron size="hero" /><div className="object-caption"><span>RUNTIME</span><i /><span>NETWORK</span><i /><span>SECURITY</span></div></div></section>
+    </div><div className="hero-object"><div className="object-index micro">FIG 00 / CONVERGENCE MARK</div><Suspense fallback={<div className="tetra tetra--hero"><img src="/tetrahedron.svg" alt="Confluence tetrahedron mark" /></div>}><Tetrahedron size="hero" /></Suspense><div className="object-caption"><span>RUNTIME</span><i /><span>NETWORK</span><i /><span>SECURITY</span></div></div></section>
     <section className="module-section"><div className="section-head"><div><div className="eyebrow">PLATFORM MODULES</div><h2>Three lenses. One incident record.</h2></div><Link to="/docs" className="text-link">System architecture ↗</Link></div>
       <div className="module-grid">{modules.map(module => <Link className="module-card" key={module.id} to={module.path}><div className="module-card-top"><span className="mono">MODULE {module.id}</span><span>↗</span></div><h3>{module.title}</h3><p>{module.desc}</p><span className="module-card-cta">OPEN MODULE <b>→</b></span></Link>)}</div>
     </section>

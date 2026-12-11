@@ -29,6 +29,23 @@ def test_database_manager_accepts_pathlib_path(tmp_path):
     assert not db.remote
     assert Path(db.db_path) == (tmp_path / "path.db").resolve()
 
+def test_libsql_connection_is_reused_within_worker(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    connection = Mock()
+    connect = Mock(return_value=connection)
+    monkeypatch.setitem(sys.modules, "libsql", SimpleNamespace(connect=connect))
+    monkeypatch.setattr(DatabaseManager, "_init_db", lambda self: None)
+    db = DatabaseManager("libsql://example.turso.io", auth_token="test-token")
+    with db.get_connection() as first:
+        assert first.execute("SELECT 1")
+    with db.get_connection() as second:
+        assert second.execute("SELECT 1")
+    assert connect.call_count == 1
+    connection.close.assert_not_called()
+
 def test_metric_samples_can_be_read_incrementally(temp_db):
     sid = "incremental-sse"
     base = {
@@ -46,6 +63,19 @@ def test_metric_samples_can_be_read_incrementally(temp_db):
         dict(base, sample_id="c", timestamp_utc="2026-01-01T00:00:01Z", metric_name="cpu", value=3),
     ])
     assert [x["sample_id"] for x in temp_db.get_metric_samples(session_id=sid, after_timestamp="2026-01-01T00:00:00Z", after_sample_id="a")] == ["b", "c"]
+
+def test_replay_lifecycle_state_is_persisted(temp_db):
+    sid = temp_db.register_netwatch_session({
+        "session_id": "persistent-replay",
+        "source_scope": "CISCO_REPLAY",
+        "environment": "cisco_testbed",
+        "status": "ACTIVE",
+    })
+    assert temp_db.get_netwatch_session(sid)["status"] == "ACTIVE"
+    assert temp_db.update_netwatch_session_status(sid, "PAUSED")
+    assert temp_db.get_netwatch_session(sid)["status"] == "PAUSED"
+    assert temp_db.mark_interrupted_replays_failed() == 1
+    assert temp_db.get_netwatch_session(sid)["status"] == "FAILED"
 
 def test_session_and_events_persistence(temp_db):
     session_id = "sess-db-test-001"

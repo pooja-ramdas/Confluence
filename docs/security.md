@@ -19,6 +19,6 @@ Public demonstration values are historical and marked as DEMO/replay. The Task 2
 ## Exceptions and unresolved limits
 
 - `project3-devsecops/policies/container_exceptions.json` contains expiring, exact package/CVE exceptions for unfixed base-image HIGH findings; entries remain visible in scan reports and expire 2027-02-01.
-- No Render/Vercel project is connected, and no public deployment exists yet. Render persistent storage requires a paid service; no purchase was made.
+- The Vercel repository project is linked and the Turso `confluence-prod` database exists, but the Confluence Render service and public frontend deployment are not yet active. No paid service was authorized or purchased.
 - No AI provider or GitHub remediation credential is available here. AI mode remains offline/rule-based; no API key is claimed.
 - Run Semgrep, Gitleaks, Trivy, dependency audits, and the security gate through the pinned `security.yml` workflow. Its results attach to each CI/release run; do not treat absent scanner results as clean.

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, hasBearerToken, setBearerToken } from './client';
+import { api, hasBearerToken, requireApiBase, setBearerToken } from './client';
 
 afterEach(() => { setBearerToken(''); vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('API authorization handling', () => {
+  it('fails clearly when production has no API origin', () => {
+    expect(() => requireApiBase(true, '')).toThrow('Backend API URL is not configured');
+  });
   it('holds bearer credentials in memory and attaches them only to API requests', async () => {
     setBearerToken('operator-session-token');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ok: true}), {status: 200, headers: {'Content-Type': 'application/json'}}));
