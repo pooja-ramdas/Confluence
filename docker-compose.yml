@@ -18,6 +18,7 @@ services:
       - DB_RETENTION_DAYS=14
       - DB_MAX_EVENTS=500000
       - LLM_PROVIDER=offline
+      - SEED_PUBLIC_DEMOS=1
     volumes:
       - confluence-data:/data
       - ./traces:/app/traces

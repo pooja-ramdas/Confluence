@@ -93,4 +93,4 @@ VOLUME ["/data", "/app/traces"]
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python -m uvicorn shared.api.app:app --host 0.0.0.0 --port ${PORT:-${API_PORT:-8000}} & api_pid=$!; python /app/scripts/seed_safe_demo.py || echo 'WARNING: public demo initialization failed; inspect service logs'; wait $api_pid"]
+CMD ["sh", "-c", "python -m uvicorn shared.api.app:app --host 0.0.0.0 --port ${PORT:-${API_PORT:-8000}} & api_pid=$!; if [ \"${SEED_PUBLIC_DEMOS:-0}\" = \"1\" ]; then python /app/scripts/seed_safe_demo.py || echo 'WARNING: public demo initialization failed; inspect service logs'; fi; wait $api_pid"]

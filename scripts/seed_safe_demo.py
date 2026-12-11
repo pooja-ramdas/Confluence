@@ -280,6 +280,12 @@ def initialize_collector_sessions():
                 "config": {"name": name, "recording_origin": "measured by native NetWatch C collector", "public_demo": True},
             }, API_TOKEN)
             print(f"NetWatch {scope}/{name}: {len(samples)} actual measurements; {response.get('anomalies_detected', 0)} detected anomalies")
+        else:
+            request("/api/v2/sessions/register", {
+                "session_id": session_id, "host_id": "public-demo-node", "environment": "RECORDED_COLLECTOR",
+                "source_scope": scope, "status": "COMPLETED",
+                "config": {"name": name, "recording_origin": "measured by native NetWatch C collector", "public_demo": True},
+            }, API_TOKEN)
         try:
             investigation = request(f"/api/v2/sessions/{session_id}/investigation")
         except urllib.error.HTTPError as exc:
@@ -308,6 +314,7 @@ def initialize_cisco_sessions():
         if not artifact_path.is_file():
             raise RuntimeError(f"Sanitized Cisco sample artifact is missing: {artifact_path.name}")
         records = [json.loads(line) for line in artifact_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        count = len(records)
         current = list_sessions("CISCO_REPLAY").get(session_id)
         stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000") if current else {"count": 0}
         if stored.get("count", 0) < len(records):
@@ -323,14 +330,14 @@ def initialize_cisco_sessions():
             stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000")
             if stored.get("count", 0) != len(records):
                 raise RuntimeError(f"Cisco replay stored {stored.get('count', 0)} of {len(records)} expected samples: {session_id}")
-            request("/api/v2/sessions/register", {
-                "session_id": session_id, "host_id": "cisco-public-lab", "environment": "CISCO_CDL_PERMISSIVE_1_0",
-                "source_scope": "CISCO_REPLAY", "status": "COMPLETED",
-                "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
-            }, API_TOKEN)
             print(f"Cisco replay {name}: {count} actual source measurements stored")
         else:
             print(f"Cisco replay {session_id}: {stored['count']} source measurements already stored")
+        request("/api/v2/sessions/register", {
+            "session_id": session_id, "host_id": "cisco-public-lab", "environment": "CISCO_CDL_PERMISSIVE_1_0",
+            "source_scope": "CISCO_REPLAY", "status": "COMPLETED",
+            "config": {"name": name, "public_demo": True, "provenance": "Cisco Innovation Edge telemetry dataset", "dataset_commit": "476974db933f789d311029da9fef4c09dbe914eb", "license": "CDLA-Permissive-1.0", "label_limitations": "Scenario labels are the dataset case-file ground truth; unlabeled samples are not asserted as normal."},
+        }, API_TOKEN)
         try:
             investigation = request(f"/api/v2/sessions/{session_id}/investigation")
         except urllib.error.HTTPError as exc:
