@@ -55,3 +55,13 @@ def verify_admin_auth(
 ) -> bool:
     """Authorize operator-only SecureOps evidence and actions with a separate key."""
     return _verify_token(settings.admin_auth_token, _provided_token(api_key, bearer_creds), "admin")
+
+
+def has_ingest_access(
+    api_key: str = Security(api_key_header),
+    bearer_creds: HTTPAuthorizationCredentials = Security(bearer_scheme),
+) -> bool:
+    """Optional auth for read routes that expose private telemetry to operators."""
+    token = _provided_token(api_key, bearer_creds)
+    expected_tokens = [settings.api_auth_token, settings.admin_auth_token]
+    return any(expected and token and hmac.compare_digest(token, expected) for expected in expected_tokens)

@@ -112,24 +112,24 @@ def test_trace_retrieval_and_rca_workflow():
     assert ingest_res.status_code == 200
 
     # List sessions
-    sessions_res = client.get("/api/v1/traces/sessions")
+    sessions_res = client.get("/api/v1/traces/sessions?limit=500", headers=headers)
     assert sessions_res.status_code == 200
     assert any(s["session_id"] == session_id for s in sessions_res.json())
 
     # Get events
-    events_res = client.get(f"/api/v1/traces/sessions/{session_id}/events")
+    events_res = client.get(f"/api/v1/traces/sessions/{session_id}/events", headers=headers)
     assert events_res.status_code == 200
     assert len(events_res.json()) == 4
 
     # Call tree
-    tree_res = client.get(f"/api/v1/traces/sessions/{session_id}/call-tree")
+    tree_res = client.get(f"/api/v1/traces/sessions/{session_id}/call-tree", headers=headers)
     assert tree_res.status_code == 200
     trees = tree_res.json()
     assert len(trees) == 1
     assert trees[0]["function"] == "root_worker"
 
     # Memory stats
-    mem_res = client.get(f"/api/v1/traces/sessions/{session_id}/memory-stats")
+    mem_res = client.get(f"/api/v1/traces/sessions/{session_id}/memory-stats", headers=headers)
     assert mem_res.status_code == 200
     assert mem_res.json()["unmatched_leak_count"] >= 1
 
@@ -141,17 +141,17 @@ def test_trace_retrieval_and_rca_workflow():
     assert "wf-ev-3" in rca_data["supporting_event_ids"]
 
     # Consolidated report
-    report_res = client.get(f"/api/v1/reports/{session_id}")
+    report_res = client.get(f"/api/v1/reports/{session_id}", headers=headers)
     assert report_res.status_code == 200
     rep = report_res.json()
     assert rep["event_count"] == 4
     assert rep["rca_investigation"]["investigation_id"] == rca_data["investigation_id"]
 
-    html_res = client.get(f"/api/v1/reports/{session_id}/html")
+    html_res = client.get(f"/api/v1/reports/{session_id}/html", headers=headers)
     assert html_res.status_code == 200
     assert "text/html" in html_res.headers["content-type"]
     assert "CallTrace-C" in html_res.text
-    pdf_res = client.get(f"/api/v1/reports/{session_id}/pdf")
+    pdf_res = client.get(f"/api/v1/reports/{session_id}/pdf", headers=headers)
     if ReportGenerator.has_pdf_renderer():
         assert pdf_res.status_code == 200
         assert pdf_res.headers["content-type"] == "application/pdf"
@@ -178,11 +178,36 @@ def test_consolidated_report_get_does_not_persist_generated_rca():
         "payload": {"function": "report_root", "file": "example.c", "line": 1, "call_depth": 0},
     }])
     assert db.get_latest_investigation_by_session(session_id) is None
-    response = client.get("/api/v1/reports/" + session_id)
+    response = client.get("/api/v1/reports/" + session_id, headers={"X-API-Key": settings.api_auth_token})
     assert response.status_code == 200
     assert response.json()["rca_investigation"]
     assert db.get_latest_investigation_by_session(session_id) is None
 
+
+def test_public_reads_expose_marked_demos_only():
+    private_trace = "private-access-check"
+    public_trace = "public-demo-trace-access-check"
+    db.save_events_batch([
+        {"event_id": "private-access-event", "session_id": private_trace, "sequence_number": 1,
+         "timestamp_us": 1, "monotonic_ns": 1, "pid": 1, "tid": 1, "event_type": "LOG",
+         "environment": "linux", "host_id": "private-host", "payload": {"message": "private"}},
+        {"event_id": "public-access-event", "session_id": public_trace, "sequence_number": 1,
+         "timestamp_us": 1, "monotonic_ns": 1, "pid": 1, "tid": 1, "event_type": "LOG",
+         "environment": "PUBLIC DEMO / test", "host_id": "public-demo-node", "payload": {"message": "safe"}},
+    ])
+    visible = client.get("/api/v1/traces/sessions").json()
+    assert public_trace in {item["session_id"] for item in visible}
+    assert private_trace not in {item["session_id"] for item in visible}
+    assert client.get(f"/api/v1/traces/sessions/{private_trace}/events").status_code == 404
+    assert client.get(f"/api/v1/traces/sessions/{public_trace}/events").status_code == 200
+
+    db.register_netwatch_session({"session_id": "private-netwatch-check", "source_scope": "LIVE", "config": {}})
+    db.register_netwatch_session({"session_id": "public-netwatch-check", "source_scope": "DEMO", "config": {"public_demo": True}})
+    visible_network = client.get("/api/v2/sessions").json()
+    assert "public-netwatch-check" in {item["session_id"] for item in visible_network}
+    assert "private-netwatch-check" not in {item["session_id"] for item in visible_network}
+    assert client.get("/api/v2/sessions/private-netwatch-check/timeseries").status_code == 404
+    assert client.get("/api/v2/sessions/public-netwatch-check/timeseries").status_code == 200
 @pytest.mark.asyncio
 async def test_live_sse_reads_off_loop_and_advances_cursor(monkeypatch):
     sample = {"sample_id": "sse-1", "timestamp_utc": "2026-01-01T00:00:01Z", "value": 1}
@@ -205,7 +230,8 @@ async def test_live_sse_reads_off_loop_and_advances_cursor(monkeypatch):
 
     monkeypatch.setattr(db, "get_metric_samples", read_samples)
     monkeypatch.setattr(asyncio, "sleep", no_wait)
-    response = await stream_live_metrics(DisconnectAfterOneEmptyPoll(), "sse-test")
+    db.register_netwatch_session({"session_id": "sse-test", "source_scope": "LIVE", "config": {}})
+    response = await stream_live_metrics(DisconnectAfterOneEmptyPoll(), "sse-test", True)
     iterator = response.body_iterator
     frame = await iterator.__anext__()
     assert "sse-1" in (frame.decode("utf-8") if isinstance(frame, bytes) else frame)

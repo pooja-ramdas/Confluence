@@ -20,6 +20,21 @@ RUN go get github.com/klauspost/compress@v1.20.2 \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=${TRIVY_VERSION}" -o /out/trivy ./cmd/trivy
 
+FROM debian:bookworm-slim AS native-demo-builder
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake make gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY CMakeLists.txt ./
+COPY project1-calltrace ./project1-calltrace
+COPY project2-netwatch/collector ./project2-netwatch/collector
+COPY demo/sample_c_app ./demo/sample_c_app
+RUN cmake -S /src -B /native-build -DBUILD_TESTING=OFF \
+    && cmake --build /native-build --target demo_app netwatch --parallel 2 \
+    && install -D /native-build/demo/sample_c_app/demo_app /out/calltrace-demo \
+    && install -D /native-build/project2-netwatch/collector/netwatch /out/netwatch \
+    && install -D /native-build/project1-calltrace/libcalltrace.so /out/libcalltrace.so
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -58,7 +73,13 @@ COPY shared /app/shared
 COPY project2-netwatch /app/project2-netwatch
 COPY project3-devsecops /app/project3-devsecops
 COPY demo/security_fixtures /app/demo/security_fixtures
+COPY demo/public_samples /app/demo/public_samples
+COPY scripts/seed_safe_demo.py /app/scripts/seed_safe_demo.py
+COPY --from=native-demo-builder /out/calltrace-demo /app/bin/calltrace-demo
+COPY --from=native-demo-builder /out/netwatch /app/bin/netwatch
+COPY --from=native-demo-builder /out/libcalltrace.so /app/lib/libcalltrace.so
 ENV PYTHONPATH=/app
+ENV LD_LIBRARY_PATH=/app/lib
 
 # Remediation proposals are applied only in isolated Git worktrees in this
 # disposable container snapshot. No remote is configured, so no implicit push.
@@ -72,4 +93,4 @@ VOLUME ["/data", "/app/traces"]
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python -m uvicorn shared.api.app:app --host 0.0.0.0 --port ${PORT:-${API_PORT:-8000}}"]
+CMD ["sh", "-c", "python -m uvicorn shared.api.app:app --host 0.0.0.0 --port ${PORT:-${API_PORT:-8000}} & api_pid=$!; python /app/scripts/seed_safe_demo.py || echo 'WARNING: public demo initialization failed; inspect service logs'; wait $api_pid"]

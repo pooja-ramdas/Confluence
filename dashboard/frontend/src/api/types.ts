@@ -26,6 +26,7 @@ export type Investigation = {
   affected_functions: string[]; alternative_explanations: string[]; recommended_remediations: string[];
   uncertainty_and_limitations: string; metadata: Record<string, unknown>;
 };
+export type TraceReport = { rca_investigation: Investigation; event_count: number; session?: TraceSession };
 export type NetwatchSession = {
   session_id: string; host_id: string; environment: string; source_scope: 'LIVE' | 'CISCO_REPLAY' | 'DEMO';
   status: string; config: Record<string, unknown>; start_time_utc?: string; created_at?: string;

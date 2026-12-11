@@ -25,7 +25,7 @@ if str(_p3_path) not in sys.path:
     sys.path.insert(0, str(_p3_path))
 
 from shared.api.config import settings
-from shared.api.auth import verify_admin_auth, verify_ingest_auth
+from shared.api.auth import has_ingest_access, verify_admin_auth, verify_ingest_auth
 from shared.database.db import DatabaseManager
 from shared.schemas.trace import TraceEvent, TraceSession, CallTreeNode
 from shared.schemas.rca import AIInvestigation
@@ -70,6 +70,21 @@ db = DatabaseManager(settings.get_db_file_path(), auth_token=settings.turso_auth
 llm_adapter = LLMAdapter()
 anomaly_engine = AnomalyEngine()
 active_replay_sessions: Dict[str, Any] = {}
+
+
+def _require_public_trace_or_operator(session_id: str, operator: bool):
+    session = db.get_session(session_id)
+    if not session or (not operator and not str(session.get("environment", "")).startswith("PUBLIC DEMO /")):
+        raise HTTPException(status_code=404, detail="Trace session not found.")
+    return session
+
+
+def _require_public_netwatch_or_operator(session_id: str, operator: bool):
+    session = db.get_netwatch_session(session_id)
+    is_demo = session and session.get("config", {}).get("public_demo") is True
+    if not session or (not operator and not is_demo):
+        raise HTTPException(status_code=404, detail="NetWatch session not found.")
+    return session
 
 @app.on_event("startup")
 def mark_interrupted_replays():
@@ -137,35 +152,39 @@ def ingest_traces(
     }
 
 @app.get("/api/v1/traces/sessions", response_model=List[TraceSession], tags=["Sessions"])
-def list_sessions(limit: int = Query(50, ge=1, le=500)):
+def list_sessions(limit: int = Query(50, ge=1, le=500), operator: bool = Depends(has_ingest_access)):
     """
     Lists recorded trace sessions ordered by start time.
     """
     sessions = db.list_sessions(limit=limit)
+    if not operator:
+        sessions = [s for s in sessions if str(s.get("environment", "")).startswith("PUBLIC DEMO /")]
     return [TraceSession.model_validate(s) for s in sessions]
 
 @app.get("/api/v1/traces/sessions/{session_id}", tags=["Sessions"])
-def get_session_details(session_id: str):
-    sess = db.get_session(session_id)
+def get_session_details(session_id: str, operator: bool = Depends(has_ingest_access)):
+    sess = _require_public_trace_or_operator(session_id, operator)
     if not sess:
         raise HTTPException(status_code=404, detail="Trace session not found.")
     return sess
 
 @app.get("/api/v1/traces/sessions/{session_id}/events", response_model=List[TraceEvent], tags=["Events"])
-def get_session_events(session_id: str, limit: int = Query(2000, ge=1, le=10000)):
+def get_session_events(session_id: str, limit: int = Query(2000, ge=1, le=10000), operator: bool = Depends(has_ingest_access)):
     """
     Retrieves all trace events for a given session.
     """
+    _require_public_trace_or_operator(session_id, operator)
     raw_events = db.get_events_by_session(session_id, limit=limit)
     if not raw_events:
         raise HTTPException(status_code=404, detail="No trace events found for specified session.")
     return [TraceEvent.model_validate(r) for r in raw_events]
 
 @app.get("/api/v1/traces/sessions/{session_id}/call-tree", response_model=List[CallTreeNode], tags=["Diagnostics"])
-def get_session_call_tree(session_id: str):
+def get_session_call_tree(session_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Reconstructs the hierarchical call tree for the specified session.
     """
+    _require_public_trace_or_operator(session_id, operator)
     raw_events = db.get_events_by_session(session_id, limit=10000)
     if not raw_events:
         raise HTTPException(status_code=404, detail="Session events not found.")
@@ -173,10 +192,11 @@ def get_session_call_tree(session_id: str):
     return TraceParser.reconstruct_call_trees(events)
 
 @app.get("/api/v1/traces/sessions/{session_id}/memory-stats", tags=["Diagnostics"])
-def get_session_memory_stats(session_id: str):
+def get_session_memory_stats(session_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Computes detailed memory lifecycle metrics, active allocations, and leaks for a session.
     """
+    _require_public_trace_or_operator(session_id, operator)
     raw_events = db.get_events_by_session(session_id, limit=10000)
     if not raw_events:
         raise HTTPException(status_code=404, detail="Session events not found.")
@@ -208,22 +228,23 @@ def analyze_session_rca(
     return investigation
 
 @app.get("/api/v1/rca/{investigation_id}", response_model=AIInvestigation, tags=["Root Cause Analysis"])
-def get_rca_investigation(investigation_id: str):
+def get_rca_investigation(investigation_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Retrieves a previously computed root cause analysis report.
     """
     inv = db.get_investigation(investigation_id)
     if not inv:
         raise HTTPException(status_code=404, detail="Investigation report not found.")
+    _require_public_trace_or_operator(inv.get("session_id", ""), operator)
     return AIInvestigation.model_validate(inv)
 
 @app.get("/api/v1/reports/{session_id}", tags=["Reports"])
-def get_consolidated_report(session_id: str):
+def get_consolidated_report(session_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Consolidated diagnostic report containing session metadata, memory lifecycle stats,
     reconstructed call tree, and the latest RCA investigation.
     """
-    sess = db.get_session(session_id)
+    sess = _require_public_trace_or_operator(session_id, operator)
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found.")
 
@@ -254,9 +275,9 @@ def get_consolidated_report(session_id: str):
     }
 
 @app.get("/api/v1/reports/{session_id}/html", response_class=HTMLResponse, tags=["Reports"])
-def download_trace_html_report(session_id: str):
+def download_trace_html_report(session_id: str, operator: bool = Depends(has_ingest_access)):
     """Renders an HTML trace report from stored events and the existing offline RCA."""
-    report = get_consolidated_report(session_id)
+    report = get_consolidated_report(session_id, operator)
     raw_events = db.get_events_by_session(session_id, limit=10000)
     events = [TraceEvent.model_validate(item) for item in raw_events]
     flattened = []
@@ -296,11 +317,11 @@ def download_trace_html_report(session_id: str):
     return HTMLResponse(content=html, headers={"Content-Disposition": f'attachment; filename="calltrace-{safe_id}.html"'})
 
 @app.get("/api/v1/reports/{session_id}/pdf", tags=["Reports"])
-def download_trace_pdf_report(session_id: str):
+def download_trace_pdf_report(session_id: str, operator: bool = Depends(has_ingest_access)):
     """Generates a real PDF report from stored trace events; returns 503 without a PDF renderer."""
     if not ReportGenerator.has_pdf_renderer():
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="PDF report renderer is unavailable")
-    report = get_consolidated_report(session_id)
+    report = get_consolidated_report(session_id, operator)
     raw_events = db.get_events_by_session(session_id, limit=10000)
     events = [TraceEvent.model_validate(item) for item in raw_events]
     flagged = [{
@@ -367,12 +388,16 @@ def register_collector_session(
 @app.get("/api/v2/sessions", tags=["NetWatch Sessions"])
 def list_netwatch_sessions(
     source_scope: Optional[str] = Query(None, description="Filter by LIVE, CISCO_REPLAY, DEMO"),
-    limit: int = Query(50, ge=1, le=500)
+    limit: int = Query(50, ge=1, le=500),
+    operator: bool = Depends(has_ingest_access),
 ):
     """
     Lists registered NetWatch telemetry and replay sessions.
     """
-    return db.list_netwatch_sessions(source_scope=source_scope, limit=limit)
+    sessions = db.list_netwatch_sessions(source_scope=source_scope, limit=limit if operator else 500)
+    if not operator:
+        sessions = [s for s in sessions if s["session_id"].startswith("public-") or s.get("config", {}).get("public_demo") is True]
+    return sessions[:limit]
 
 @app.get("/api/v2/sessions/{session_id}/timeseries", tags=["NetWatch Telemetry"])
 def get_session_timeseries(
@@ -380,11 +405,13 @@ def get_session_timeseries(
     metric_name: Optional[str] = Query(None),
     limit: int = Query(500, ge=1, le=5000),
     offset: int = Query(0, ge=0),
-    downsample_step: int = Query(1, ge=1, le=50)
+    downsample_step: int = Query(1, ge=1, le=50),
+    operator: bool = Depends(has_ingest_access),
 ):
     """
     Retrieves time-series metric samples for a session with optional pagination and downsampling.
     """
+    _require_public_netwatch_or_operator(session_id, operator)
     samples = db.get_metric_samples(
         session_id=session_id,
         metric_name=metric_name,
@@ -395,33 +422,53 @@ def get_session_timeseries(
     return {"session_id": session_id, "count": len(samples), "samples": samples}
 
 @app.get("/api/v2/sessions/{session_id}/snapshot", tags=["NetWatch Telemetry"])
-def get_session_snapshot(session_id: str):
+def get_session_snapshot(session_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Returns the latest recorded value for each metric in the session.
     """
+    _require_public_netwatch_or_operator(session_id, operator)
     return db.get_latest_metrics_snapshot(session_id)
+
+
+@app.get("/api/v2/sessions/{session_id}/investigation", response_model=AIInvestigation, tags=["AI Network RCA"])
+def get_stored_network_investigation(session_id: str, operator: bool = Depends(has_ingest_access)):
+    _require_public_netwatch_or_operator(session_id, operator)
+    investigation = db.get_latest_investigation_by_session(session_id)
+    if not investigation:
+        raise HTTPException(status_code=404, detail="No stored investigation for this session.")
+    return AIInvestigation.model_validate(investigation)
 
 @app.get("/api/v2/anomalies", tags=["NetWatch Anomalies"])
 def list_anomalies(
     session_id: Optional[str] = Query(None),
     severity: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=1000),
-    offset: int = Query(0, ge=0)
+    offset: int = Query(0, ge=0),
+    operator: bool = Depends(has_ingest_access),
 ):
     """
     Lists detected anomaly events with optional severity and session filtering.
     """
-    anomalies = db.get_anomalies(session_id=session_id, severity=severity, limit=limit, offset=offset)
+    if session_id:
+        _require_public_netwatch_or_operator(session_id, operator)
+    anomalies = db.get_anomalies(session_id=session_id, severity=severity, limit=limit if operator or session_id else 1000, offset=offset)
+    if not operator:
+        anomalies = [
+            item for item in anomalies
+            if (db.get_netwatch_session(item.get("session_id", "")) or {}).get("config", {}).get("public_demo") is True
+        ]
+        anomalies = anomalies[offset:offset + limit]
     return {"count": len(anomalies), "anomalies": anomalies}
 
 @app.get("/api/v2/anomalies/{anomaly_id}", tags=["NetWatch Anomalies"])
-def get_anomaly_detail(anomaly_id: str):
+def get_anomaly_detail(anomaly_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Retrieves detailed diagnosis and supporting samples for a specific anomaly event.
     """
     a = db.get_anomaly_by_id(anomaly_id)
     if not a:
         raise HTTPException(status_code=404, detail="Anomaly event not found.")
+    _require_public_netwatch_or_operator(a.get("session_id", ""), operator)
     return a
 
 def _run_cisco_replay(session_id: str, csv_path: Path, ground_truth_path: Optional[Path]):
@@ -515,10 +562,11 @@ def get_network_rca(session_id: str, _authorized: bool = Depends(verify_admin_au
     return inv
 
 @app.get("/api/v2/reports/{session_id}/html", response_class=HTMLResponse, tags=["Reports"])
-def download_html_report(session_id: str):
+def download_html_report(session_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Renders an interactive HTML report with embedded timeseries charts, anomaly timeline, and RCA.
     """
+    _require_public_netwatch_or_operator(session_id, operator)
     samples = db.get_metric_samples(session_id=session_id, limit=200)
     anomalies = db.get_anomalies(session_id=session_id, limit=50)
     inv = db.get_latest_investigation_by_session(session_id)
@@ -542,10 +590,11 @@ def download_html_report(session_id: str):
     return HTMLResponse(content=html)
 
 @app.get("/api/v2/reports/{session_id}/pdf", tags=["Reports"])
-def download_pdf_report(session_id: str):
+def download_pdf_report(session_id: str, operator: bool = Depends(has_ingest_access)):
     """
     Generates and returns a printable PDF telemetry report.
     """
+    _require_public_netwatch_or_operator(session_id, operator)
     samples = db.get_metric_samples(session_id=session_id, limit=200)
     anomalies = db.get_anomalies(session_id=session_id, limit=50)
     inv = db.get_latest_investigation_by_session(session_id)
@@ -574,10 +623,19 @@ def download_pdf_report(session_id: str):
     )
 
 @app.get("/api/v2/live/stream", tags=["Live Telemetry Streaming"])
-async def stream_live_metrics(request: Request, session_id: Optional[str] = Query(None)):
+async def stream_live_metrics(
+    request: Request,
+    session_id: Optional[str] = Query(None),
+    operator: bool = Depends(has_ingest_access),
+):
     """
     Server-Sent Events (SSE) stream for real-time telemetry updates.
     """
+    if session_id:
+        _require_public_netwatch_or_operator(session_id, operator)
+    elif not operator:
+        raise HTTPException(status_code=401, detail="A session ID or operator credentials are required.")
+
     async def event_generator():
         last_timestamp = datetime.now(timezone.utc).isoformat()
         last_sample_id = ""
