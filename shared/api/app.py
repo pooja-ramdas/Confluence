@@ -82,7 +82,7 @@ def _require_public_trace_or_operator(session_id: str, operator: bool):
 def _require_public_netwatch_or_operator(session_id: str, operator: bool):
     session = db.get_netwatch_session(session_id)
     is_demo = session and session.get("config", {}).get("public_demo") is True
-    if not session or (not operator and not is_demo):
+    if not operator and (not session or not is_demo):
         raise HTTPException(status_code=404, detail="NetWatch session not found.")
     return session
 

@@ -24,7 +24,7 @@ def test_v2_sessions_registration_and_listing():
     assert resp.status_code == 200
     assert resp.json()["status"] == "registered"
 
-    list_resp = client.get("/api/v2/sessions")
+    list_resp = client.get("/api/v2/sessions", headers=AUTH)
     assert list_resp.status_code == 200
     sessions = list_resp.json()
     assert any(s["session_id"] == sid for s in sessions)
@@ -65,13 +65,13 @@ def test_v2_metrics_ingest_and_timeseries():
     assert ingest_resp.json()["anomalies_detected"] >= 1
 
     # Timeseries retrieval
-    ts_resp = client.get(f"/api/v2/sessions/{sid}/timeseries")
+    ts_resp = client.get(f"/api/v2/sessions/{sid}/timeseries", headers=AUTH)
     assert ts_resp.status_code == 200
     data = ts_resp.json()
     assert data["count"] == 2
 
     # Snapshot retrieval
-    snap_resp = client.get(f"/api/v2/sessions/{sid}/snapshot")
+    snap_resp = client.get(f"/api/v2/sessions/{sid}/snapshot", headers=AUTH)
     assert snap_resp.status_code == 200
     assert "system.cpu.utilization_pct" in snap_resp.json()
 
@@ -101,7 +101,7 @@ def test_v2_anomalies_and_network_rca():
     res = client.post("/api/v2/metrics/ingest", json=samples, headers=AUTH)
     assert res.json()["anomalies_detected"] >= 1
 
-    anom_resp = client.get(f"/api/v2/anomalies?session_id={sid}")
+    anom_resp = client.get(f"/api/v2/anomalies?session_id={sid}", headers=AUTH)
     assert anom_resp.status_code == 200
     anomalies = anom_resp.json()["anomalies"]
     assert len(anomalies) >= 1
@@ -133,12 +133,12 @@ def test_v2_reports_html_and_pdf():
     ]
     client.post("/api/v2/metrics/ingest", json=samples, headers=AUTH)
 
-    html_resp = client.get(f"/api/v2/reports/{sid}/html")
+    html_resp = client.get(f"/api/v2/reports/{sid}/html", headers=AUTH)
     assert html_resp.status_code == 200
     assert "text/html" in html_resp.headers["content-type"]
     assert "Confluence Telemetry Report" in html_resp.text
 
-    pdf_resp = client.get(f"/api/v2/reports/{sid}/pdf")
+    pdf_resp = client.get(f"/api/v2/reports/{sid}/pdf", headers=AUTH)
     if ReportGenerator.has_pdf_renderer():
         assert pdf_resp.status_code == 200
         assert "application/pdf" in pdf_resp.headers["content-type"]
