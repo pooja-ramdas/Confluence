@@ -9,7 +9,7 @@ export function Plot({data, layout, className = 'chart'}: {data: Data[]; layout?
     if (!element || typeof IntersectionObserver === 'undefined') { setNearViewport(true); return; }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { setNearViewport(true); observer.disconnect(); }
-    }, {rootMargin: '400px 0px'});
+    }, {rootMargin: '100px 0px'});
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
