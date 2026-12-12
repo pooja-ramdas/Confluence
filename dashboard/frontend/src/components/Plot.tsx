@@ -1,21 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Config, Data, Layout } from 'plotly.js';
 
 export function Plot({data, layout, className = 'chart'}: {data: Data[]; layout?: Partial<Layout>; className?: string}) {
   const ref = useRef<HTMLDivElement>(null);
-  const [nearViewport, setNearViewport] = useState(false);
   useEffect(() => {
     const element = ref.current;
-    if (!element || typeof IntersectionObserver === 'undefined') { setNearViewport(true); return; }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setNearViewport(true); observer.disconnect(); }
-    }, {rootMargin: '100px 0px'});
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    const element = ref.current;
-    if (!nearViewport) return;
     let disposed = false;
     type PlotApi = {newPlot(element: HTMLElement, data: Data[], layout?: Partial<Layout>, config?: Partial<Config>): Promise<void>; purge(element: HTMLElement): void};
     let plot: PlotApi | undefined;
@@ -32,6 +21,6 @@ export function Plot({data, layout, className = 'chart'}: {data: Data[]; layout?
       }, config);
     });
     return () => { disposed = true; if (plot && element) void plot.purge(element); };
-  }, [data, layout, nearViewport]);
+  }, [data, layout]);
   return <div ref={ref} className={className} role="img" aria-label="Telemetry visualization" />;
 }
