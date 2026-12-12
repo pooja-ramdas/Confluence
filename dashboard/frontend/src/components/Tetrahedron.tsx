@@ -86,9 +86,10 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
     }
     positionAttribute.needsUpdate = true; surface.computeVertexNormals();
   };
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace;
-  element.replaceChildren(renderer.domElement); renderer.domElement.setAttribute('aria-hidden', 'true'); renderer.domElement.style.touchAction = 'pan-y';
+  const pointerSurface = renderer.domElement;
+  element.replaceChildren(pointerSurface); pointerSurface.setAttribute('aria-hidden', 'true'); pointerSurface.style.touchAction = 'pan-y';
   let visible = true, raf = 0, last = 0, start = 0;
   const renderOnce = () => renderer.render(scene, camera);
   const resize = new ResizeObserver(() => {
@@ -98,14 +99,15 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
   });
   resize.observe(element);
   const onPointer = (event: PointerEvent) => {
-    const rect = element.getBoundingClientRect();
+    const rect = pointerSurface.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     targetX = ((event.clientX - rect.left) / rect.width) * 300;
     targetY = ((event.clientY - rect.top) / rect.height) * 235;
     pointerActive = true;
     if (reduced) { updateSurface(0, 1 / 60); renderOnce(); }
   };
   const onLeave = () => { pointerActive = false; if (reduced) { updateSurface(0, 1 / 60); renderOnce(); } };
-  element.addEventListener('pointerenter', onPointer, {passive: true}); element.addEventListener('pointermove', onPointer, {passive: true}); element.addEventListener('pointerleave', onLeave);
+  pointerSurface.addEventListener('pointerenter', onPointer, {passive: true}); pointerSurface.addEventListener('pointermove', onPointer, {passive: true}); pointerSurface.addEventListener('pointerleave', onLeave); pointerSurface.addEventListener('pointercancel', onLeave);
   const tick = (now: number) => {
     raf = 0; if (document.hidden || !visible || reduced) return;
     if (!start) start = now;
@@ -120,7 +122,7 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
   document.addEventListener('visibilitychange', update); updateSurface(0, 1 / 60); renderOnce(); update();
   return () => {
     cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', update);
-    element.removeEventListener('pointerenter', onPointer); element.removeEventListener('pointermove', onPointer); element.removeEventListener('pointerleave', onLeave);
+    pointerSurface.removeEventListener('pointerenter', onPointer); pointerSurface.removeEventListener('pointermove', onPointer); pointerSurface.removeEventListener('pointerleave', onLeave); pointerSurface.removeEventListener('pointercancel', onLeave);
     observer.disconnect(); resize.disconnect(); surface.dispose(); edgeGeometry.dispose();
     faceMaterial.dispose(); edgeMaterial.dispose(); renderer.dispose(); element.replaceChildren();
   };
