@@ -451,13 +451,13 @@ def list_anomalies(
     """
     if session_id:
         _require_public_netwatch_or_operator(session_id, operator)
-    anomalies = db.get_anomalies(session_id=session_id, severity=severity, limit=limit if operator or session_id else 1000, offset=offset)
-    if not operator:
-        anomalies = [
-            item for item in anomalies
-            if (db.get_netwatch_session(item.get("session_id", "")) or {}).get("config", {}).get("public_demo") is True
-        ]
-        anomalies = anomalies[offset:offset + limit]
+    anomalies = db.get_anomalies(
+        session_id=session_id,
+        severity=severity,
+        limit=limit,
+        offset=offset,
+        public_only=not operator,
+    )
     return {"count": len(anomalies), "anomalies": anomalies}
 
 @app.get("/api/v2/anomalies/{anomaly_id}", tags=["NetWatch Anomalies"])

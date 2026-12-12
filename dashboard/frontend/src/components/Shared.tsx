@@ -66,8 +66,17 @@ export function useApi<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkno
     const controller = new AbortController(); let timer: number | undefined;
     const run = async () => {
       setState(previous => ({...previous, loading: !previous.data, error: undefined}));
-      try { const data = await load(controller.signal); if (!controller.signal.aborted) setState({data, loading: false, updated: Date.now()}); }
-      catch (error) { if (!controller.signal.aborted) setState(previous => ({...previous, error: error instanceof Error ? error : new Error(String(error)), loading: false})); }
+      let failure: unknown; let succeeded = false;
+      for (let attempt = 0; attempt < 4 && !controller.signal.aborted; attempt++) {
+        try { const data = await load(controller.signal); if (!controller.signal.aborted) setState({data, loading: false, updated: Date.now()}); succeeded = true; break; }
+        catch (error) {
+          failure = error;
+          const status = typeof error === 'object' && error !== null && 'status' in error ? Number((error as {status: unknown}).status) : 0;
+          if (attempt === 3 || (status !== 0 && status !== 502 && status !== 503 && status !== 504)) break;
+          await waitForRetry(750 * (2 ** attempt), controller.signal);
+        }
+      }
+      if (!succeeded && failure !== undefined && !controller.signal.aborted) setState(previous => ({...previous, error: failure instanceof Error ? failure : new Error(String(failure)), loading: false}));
       if (refreshMs && !controller.signal.aborted) timer = window.setTimeout(run, refreshMs);
     };
     void run();
@@ -75,6 +84,15 @@ export function useApi<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkno
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, revision, refreshMs]);
   return {...state, retry};
+}
+
+function waitForRetry(delay: number, signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    let timer = 0;
+    const done = () => { window.clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };
+    timer = window.setTimeout(done, delay);
+    signal.addEventListener('abort', done, {once: true});
+  });
 }
 
 export async function post<T>(path: string, payload?: unknown) { return api<T>(path, {method: 'POST', ...(payload === undefined ? {} : {body: JSON.stringify(payload)})}); }

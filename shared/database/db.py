@@ -861,18 +861,25 @@ class DatabaseManager:
         session_id: Optional[str] = None,
         severity: Optional[str] = None,
         limit: int = 100,
-        offset: int = 0
+        offset: int = 0,
+        public_only: bool = False,
     ) -> List[Dict[str, Any]]:
-        query = "SELECT * FROM anomalies WHERE 1=1"
+        query = "SELECT anomalies.*"
+        if public_only:
+            query += ", netwatch_sessions.config_json AS session_config_json"
+        query += " FROM anomalies"
+        if public_only:
+            query += " JOIN netwatch_sessions ON netwatch_sessions.session_id = anomalies.session_id"
+        query += " WHERE 1=1"
         params: List[Any] = []
         if session_id:
-            query += " AND session_id = ?"
+            query += " AND anomalies.session_id = ?"
             params.append(session_id)
         if severity:
-            query += " AND severity = ?"
+            query += " AND anomalies.severity = ?"
             params.append(severity)
-        query += " ORDER BY timestamp_utc DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
+        query += " ORDER BY anomalies.timestamp_utc DESC LIMIT ? OFFSET ?"
+        params.extend([1000 if public_only else limit, 0 if public_only else offset])
 
         with self.get_connection() as conn:
             cur = conn.cursor()
@@ -881,11 +888,15 @@ class DatabaseManager:
             results = []
             for r in rows:
                 d = dict(r)
+                if public_only:
+                    config = json.loads(d.pop("session_config_json") or "{}")
+                    if config.get("public_demo") is not True:
+                        continue
                 d["supporting_events"] = json.loads(d.get("supporting_events_json") or "[]")
                 d["supporting_samples"] = json.loads(d.get("supporting_samples_json") or "[]")
                 d["labels"] = json.loads(d.get("labels_json") or "{}")
                 results.append(d)
-            return results
+            return results[offset:offset + limit] if public_only else results
 
     def get_anomaly_by_id(self, anomaly_id: str) -> Optional[Dict[str, Any]]:
         with self.get_connection() as conn:

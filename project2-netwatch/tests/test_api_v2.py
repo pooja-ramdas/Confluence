@@ -114,6 +114,30 @@ def test_v2_anomalies_and_network_rca():
     assert rca["severity"] in ("HIGH", "CRITICAL")
     assert len(rca["recommended_remediations"]) > 0
 
+def test_public_anomaly_listing_filters_private_sessions_in_query():
+    public_id = f"public-anomaly-{uuid.uuid4()}"
+    private_id = f"private-anomaly-{uuid.uuid4()}"
+    for session_id, public_demo in ((public_id, True), (private_id, False)):
+        response = client.post("/api/v2/sessions/register", json={
+            "session_id": session_id, "host_id": "ci-host", "environment": "linux",
+            "source_scope": "DEMO", "pid": 1, "interface": "eth0",
+            "config": {"public_demo": public_demo},
+        }, headers=AUTH)
+        assert response.status_code == 200
+        sample = [{
+            "schema_version": "2.0.0", "session_id": session_id,
+            "timestamp_utc": "2026-12-01T00:00:00Z", "metric_name": "system.cpu.utilization_pct",
+            "value": 99.0, "unit": "percent", "source_scope": "DEMO",
+            "metric_category": "SYSTEM", "environment": "linux", "host_id": "ci-host", "labels": {},
+        }]
+        assert client.post("/api/v2/metrics/ingest", json=sample, headers=AUTH).status_code == 200
+
+    response = client.get("/api/v2/anomalies?limit=500")
+    assert response.status_code == 200
+    session_ids = {item["session_id"] for item in response.json()["anomalies"]}
+    assert public_id in session_ids
+    assert private_id not in session_ids
+
 def test_v2_reports_html_and_pdf():
     sid = f"v2-rep-{uuid.uuid4()}"
     samples = [
