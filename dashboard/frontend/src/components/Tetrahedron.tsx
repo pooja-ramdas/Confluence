@@ -16,10 +16,10 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < columns; i++) {
       const index = vertexIndex(i, j);
-      const x = i * 25 - 131 + (j % 2) * 12.5 + (random() - 0.5) * 3;
-      const y = j * 22 - 88 + (random() - 0.5) * 2.5;
+      const x = i * 25 - 131 + (j % 2) * 12.5 + (random() - 0.5) * 8;
+      const y = j * 22 - 88 + (random() - 0.5) * 6;
       restingX[index] = x; restingY[index] = y;
-      restingZ[index] = (random() - 0.5) * 7 + Math.sin(i * 0.63 + j * 0.81) * 2.5;
+      restingZ[index] = (random() - 0.5) * 18 + Math.sin(i * 0.63 + j * 0.81) * 4;
       edgeFade[index] = Math.max(0, 1 - Math.pow(Math.hypot(x / 155, y / 113), 3));
       position[index * 3] = x * 0.89 * unit;
       position[index * 3 + 1] = y * 0.92 * unit;
@@ -32,9 +32,10 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
     for (let i = 0; i < columns - 1; i++) {
       const a = vertexIndex(i, j), b = vertexIndex(i + 1, j);
       const c = vertexIndex(i, j + 1), d = vertexIndex(i + 1, j + 1);
-      if ((i + j) % 2 === 0) faceIndices.push(a, b, c, b, d, c);
+      const flipDiagonal = random() < 0.5;
+      if (flipDiagonal) faceIndices.push(a, b, c, b, d, c);
       else faceIndices.push(a, b, d, a, d, c);
-      const edges = [[a, b], [a, c], [b, d], [c, d], (i + j) % 2 === 0 ? [b, c] : [a, d]];
+      const edges = [[a, b], [a, c], [b, d], [c, d], flipDiagonal ? [b, c] : [a, d]];
       for (const [from, to] of edges) edgeSet.add(from < to ? `${from}:${to}` : `${to}:${from}`);
     }
   }
