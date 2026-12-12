@@ -15,7 +15,7 @@ export default function Netwatch() {
   const id = session?.session_id || '';
   const isLive = session?.source_scope === 'LIVE' && session.status === 'ACTIVE';
   const metrics = useApi(signal => id ? endpoints.metrics(id, signal) : Promise.resolve({session_id: '', count: 0, samples: [] as MetricSample[]}), [id, isLive], isLive ? 15000 : undefined);
-  const snapshot = useApi(signal => id ? endpoints.snapshot(id, signal) : Promise.resolve({} as Record<string, MetricSample>), [id], isLive ? 15000 : undefined);
+  const snapshot = useApi(signal => id && scope !== 'DEMO' ? endpoints.snapshot(id, signal) : Promise.resolve({} as Record<string, MetricSample>), [id, scope], isLive ? 15000 : undefined);
   const anomalies = useApi(signal => endpoints.anomalies(id, signal), [id], isLive ? 15000 : undefined);
   const [streaming, setStreaming] = useState(false);
   const [streamData, setStreamData] = useState<MetricSample[]>([]);

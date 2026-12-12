@@ -11,6 +11,16 @@ let bearerToken = '';
 export function setBearerToken(value: string) { bearerToken = value.trim(); }
 export function hasBearerToken() { return bearerToken.length > 0; }
 
+// Resolve DNS/TLS while the frontend boots so the first API request can start sooner.
+try {
+  const origin = new URL(getApiBase(), window.location.href).origin;
+  if (origin !== window.location.origin && !document.head.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+    const hint = document.createElement('link');
+    hint.rel = 'preconnect'; hint.href = origin; hint.crossOrigin = 'anonymous';
+    document.head.appendChild(hint);
+  }
+} catch { /* An unset production API origin is reported by the normal API error state. */ }
+
 export class ApiError extends Error {
   constructor(message: string, public status = 0) { super(message); this.name = 'ApiError'; }
 }
