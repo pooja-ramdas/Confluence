@@ -85,11 +85,13 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
       displayed[at + 2] += (z * unit - displayed[at + 2]) * ease;
     }
     positionAttribute.needsUpdate = true; surface.computeVertexNormals();
+    pointerSurface.dataset.positionVersion = String(positionAttribute.version);
+    pointerSurface.dataset.pointerStrength = strength.toFixed(3);
   };
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.SRGBColorSpace;
   const pointerSurface = renderer.domElement;
-  element.replaceChildren(pointerSurface); pointerSurface.setAttribute('aria-hidden', 'true'); pointerSurface.style.touchAction = 'pan-y';
+  element.replaceChildren(pointerSurface); pointerSurface.setAttribute('aria-hidden', 'true'); pointerSurface.style.touchAction = 'pan-y'; pointerSurface.dataset.renderer = 'three-webgl';
   let visible = true, raf = 0, last = 0, start = 0;
   const renderOnce = () => renderer.render(scene, camera);
   const resize = new ResizeObserver(() => {
@@ -112,7 +114,7 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
     raf = 0; if (document.hidden || !visible || reduced) return;
     if (!start) start = now;
     const dt = Math.min((now - (last || now)) / 1000, 0.05); last = now;
-    updateSurface((now - start) / 1000, dt); renderOnce(); raf = requestAnimationFrame(tick);
+    updateSurface((now - start) / 1000, dt); pointerSurface.dataset.frame = String(Number(pointerSurface.dataset.frame || 0) + 1); renderOnce(); raf = requestAnimationFrame(tick);
   };
   const update = () => {
     if (document.hidden || !visible || reduced) { if (raf) cancelAnimationFrame(raf); raf = 0; if (reduced && visible && !document.hidden) renderOnce(); }
