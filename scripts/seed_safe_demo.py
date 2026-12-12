@@ -35,6 +35,7 @@ TRACE_SCENARIOS = {
     "combined": "Combined correlated runtime incident",
 }
 TRACE_IDS = {scenario: f"public-demo-trace-{scenario}" for scenario in TRACE_SCENARIOS}
+CISCO_DEMO_SAMPLE_LIMIT = 300
 NETWORK_SCENARIOS = [
     ("public-demo-collector-normal", "LIVE", "Normal application monitoring", "api"),
     ("public-demo-collector-cpu", "LIVE", "CPU-intensive application", "cpu"),
@@ -325,7 +326,9 @@ def initialize_cisco_sessions():
         artifact_path = ROOT / "demo" / "public_samples" / f"{artifact}.jsonl"
         if not artifact_path.is_file():
             raise RuntimeError(f"Sanitized Cisco sample artifact is missing: {artifact_path.name}")
-        records = [json.loads(line) for line in artifact_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        # Keep each public replay small enough for the free persistent database,
+        # while retaining real, ordered measurements from the licensed source.
+        records = [json.loads(line) for line in artifact_path.read_text(encoding="utf-8").splitlines() if line.strip()][:CISCO_DEMO_SAMPLE_LIMIT]
         count = len(records)
         current = list_sessions("CISCO_REPLAY").get(session_id)
         stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000") if current else {"count": 0}
@@ -339,7 +342,7 @@ def initialize_cisco_sessions():
             count = replay.replay_samples(iter(records))
             if count != len(records):
                 raise RuntimeError(f"Cisco replay failed to ingest all actual samples: {session_id}")
-            stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit=5000")
+            stored = request(f"/api/v2/sessions/{session_id}/timeseries?limit={len(records)}")
             if stored.get("count", 0) != len(records):
                 raise RuntimeError(f"Cisco replay stored {stored.get('count', 0)} of {len(records)} expected samples: {session_id}")
             print(f"Cisco replay {name}: {count} actual source measurements stored")
