@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { navigation } from '../components/Shared';
 import { getApiBase } from '../api/client';
 
@@ -12,13 +12,19 @@ const modules = [
 ];
 
 export default function Home() {
+  const [animationReady, setAnimationReady] = useState(false);
+  useEffect(() => {
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => { secondFrame = requestAnimationFrame(() => setAnimationReady(true)); });
+    return () => { cancelAnimationFrame(firstFrame); cancelAnimationFrame(secondFrame); };
+  }, []);
   return <div className="home-page">
     <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="module-index">PLATFORM / 00</span> UNIFIED ENGINEERING CONSOLE</div><h1>See the system.<br /><em>Understand the failure.</em></h1>
       <p className="hero-subtitle">Intelligent Runtime Diagnostics, Network Observability &amp; DevSecOps Automation.</p>
       <p className="hero-body">One evidence chain from native execution to network behavior to secure change review.</p>
       <div className="hero-actions"><Link className="button button--primary" to="/overview">Explore system overview <span>↗</span></Link><a className="button button--quiet" href="https://github.com/pooja-ramdas/Confluence" target="_blank" rel="noreferrer">Repository <span>↗</span></a></div>
       <div className="hero-note"><span className="state-dot" /> Dashboard reads from the configured FastAPI service. Recorded sessions are labeled by their source.</div>
-    </div><div className="hero-object"><Suspense fallback={<div className="tetra tetra--hero" aria-hidden="true" />}><Tetrahedron size="hero" /></Suspense></div></section>
+    </div><div className="hero-object">{animationReady ? <Suspense fallback={<div className="tetra tetra--hero" aria-hidden="true" />}><Tetrahedron size="hero" /></Suspense> : <div className="tetra tetra--hero" aria-hidden="true" />}</div></section>
     <section className="module-section"><div className="section-head"><div><div className="eyebrow">PLATFORM MODULES</div><h2>Three lenses. One incident record.</h2></div><Link to="/docs" className="text-link">System architecture ↗</Link></div>
       <div className="module-grid">{modules.map(module => <Link className="module-card" key={module.id} to={module.path}><div className="module-card-top"><span className="mono">MODULE {module.id}</span><span>↗</span></div><h3>{module.title}</h3><p>{module.desc}</p><span className="module-card-cta">OPEN MODULE <b>→</b></span></Link>)}</div>
     </section>
