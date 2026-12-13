@@ -11,7 +11,9 @@ def test_remote_database_requires_auth_token():
 
 
 def test_libsql_migrations_and_mapping_rows():
-    connection = _RemoteConnection(libsql.connect(":memory:"))
+    connection = _RemoteConnection(
+        libsql.connect(":memory:"), lambda: libsql.connect(":memory:")
+    )
     try:
         for migration in MIGRATIONS:
             DatabaseManager._execute_remote_script(connection, migration)
