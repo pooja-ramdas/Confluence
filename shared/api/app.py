@@ -131,6 +131,44 @@ def readiness_check():
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database not ready: {e}")
 
+@app.get("/api/v1/platform/status", tags=["Health"])
+def platform_status():
+    """Public operational status for the dashboard; contains no credentials or private records."""
+    try:
+        with db.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT 1;")
+            if cur.fetchone()[0] != 1:
+                raise RuntimeError("Database probe returned an unexpected result")
+    except Exception:
+        return {
+            "status": "degraded",
+            "database": "unavailable",
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "environment": settings.app_env,
+            "ai": _ai_provider_status(),
+        }
+    return {
+        "status": "healthy",
+        "database": "connected",
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "environment": settings.app_env,
+        "ai": _ai_provider_status(),
+    }
+
+def _ai_provider_status():
+    provider = llm_adapter.provider
+    configured = bool(
+        (provider == "openai" and llm_adapter.openai_key)
+        or (provider == "gemini" and llm_adapter.gemini_key)
+    )
+    return {
+        "provider": provider,
+        "status": "offline" if provider == "offline" else "configured" if configured else "credentials_missing",
+        "model": llm_adapter.openai_model if provider == "openai" else llm_adapter.gemini_model if provider == "gemini" else None,
+        "connectivity_checked": False,
+    }
+
 @app.post("/api/v1/traces/ingest", tags=["Telemetry Ingestion"])
 def ingest_traces(
     events: List[TraceEvent] = Body(..., max_length=2000),

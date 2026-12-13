@@ -64,6 +64,7 @@ export async function authorizedText(path: string): Promise<string> {
 }
 
 export const endpoints = {
+  platformStatus: (signal?: AbortSignal) => api<{status: string; database: string; timestamp_utc: string; environment: string; ai: {provider: string; status: string; model?: string | null; connectivity_checked: boolean}}>('/api/v1/platform/status', {signal}),
   health: (signal?: AbortSignal) => api<{status: string; timestamp_utc: string; environment: string}>('/health', {signal}),
   ready: (signal?: AbortSignal) => api<{status: string; database: string; timestamp_utc: string}>('/ready', {signal}),
   aiProvider: (signal?: AbortSignal) => api<{provider: string; status: string; model?: string | null; connectivity_checked: boolean}>('/health/ai-provider', {signal}),

@@ -23,6 +23,13 @@ def test_health_and_readiness():
     assert provider.json()["connectivity_checked"] is False
     assert "api_key" not in provider.json()
 
+    platform = client.get("/api/v1/platform/status")
+    assert platform.status_code == 200
+    assert platform.json()["status"] in ("healthy", "degraded")
+    assert platform.json()["database"] in ("connected", "unavailable")
+    assert platform.json()["ai"]["provider"] in ("offline", "openai", "gemini")
+    assert "api_key" not in platform.json()
+
 def test_ingest_auth_enforcement():
     event_payload = [{
         "schema_version": "1.0.0",
