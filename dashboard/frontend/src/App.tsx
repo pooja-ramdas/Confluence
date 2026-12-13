@@ -16,7 +16,8 @@ export default function App() {
   const [authorized, setAuthorized] = useState(false);
   const [apiBase, setApiOrigin] = useState(getApiBase());
   const health = useApi(signal => endpoints.platformStatus(signal), [], 15000);
-  return <BrowserRouter><Shell connected={health.data ? true : health.error ? false : null} apiBase={apiBase}>
+  const connected = health.data?.status === 'healthy' ? true : health.data?.status === 'degraded' || health.error ? false : null;
+  return <BrowserRouter><Shell connected={connected} apiBase={apiBase}>
     <Suspense fallback={<Loading label="Loading module" />}>
       <Routes>
         <Route path="/" element={<Home />} />
