@@ -83,6 +83,9 @@ function mountTessellation(element: HTMLDivElement, renderer: THREE.WebGLRendere
       displayed[at] += (displacedX * unit - displayed[at]) * ease;
       displayed[at + 1] += (displacedY * unit - displayed[at + 1]) * ease;
       displayed[at + 2] += (z * unit - displayed[at + 2]) * ease;
+      position[at] = displayed[at];
+      position[at + 1] = displayed[at + 1];
+      position[at + 2] = displayed[at + 2];
     }
     positionAttribute.needsUpdate = true; surface.computeVertexNormals();
     pointerSurface.dataset.positionVersion = String(positionAttribute.version);
