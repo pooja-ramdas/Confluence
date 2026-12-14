@@ -206,3 +206,33 @@ def test_gemini_transport_uses_header_and_retries_quota(monkeypatch):
     assert observed[0][1]["x-goog-api-key"] == "secret-test-key"
     assert "key=" not in observed[0][0]
     assert observed[0][2]["generationConfig"]["maxOutputTokens"] == 1200
+
+
+def test_secureops_gemini_analysis_is_evidence_bound_and_redacted(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = LLMAdapter()
+    captured = []
+    finding = {
+        "scanner_name": "semgrep", "rule_id": "c.lang.security", "file_path": "src/parser.c",
+        "line_number": 12, "severity": "HIGH", "title": "Unsafe parser copy",
+        "description": "Unbounded input copy", "evidence": "strcpy(dst, src)",
+        "remediation": "Use a bounded copy",
+    }
+    context = "API_KEY=synthetic-secret-value-123456"
+    evidence = {"scanner": "semgrep", "rule_id": "c.lang.security", "file": "src/parser.c", "line": 12}
+
+    def fake_gemini(system, user):
+        captured.append(user)
+        return {
+            "likely_cause": "The copy has no destination bound.", "impact": "A long input may overwrite memory.",
+            "recommendation": "Use a bounded copy and validate the length.", "evidence_refs": [evidence],
+        }
+
+    monkeypatch.setattr(adapter, "_call_gemini", fake_gemini)
+    result = adapter.investigate_security_finding(finding, context)
+    assert result["mode"] == "gemini"
+    assert result["model"] == "gemini-3.8-flash"
+    assert result["evidence_refs"] == [evidence]
+    assert captured and "synthetic-secret-value-123456" not in captured[0]
+    assert "[REDACTED_CREDENTIAL]" in captured[0]
