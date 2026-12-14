@@ -52,7 +52,7 @@ void ct_record_var_metadata(const char *var_name, const char *type_name, const c
 | `GET` | `/api/v1/traces/sessions/{id}/events` | Retrieve raw trace events for a session. | No |
 | `GET` | `/api/v1/traces/sessions/{id}/call-tree` | Reconstruct hierarchical call tree for session. | No |
 | `GET` | `/api/v1/traces/sessions/{id}/memory-stats`| Extract memory lifecycles and leaks. | No |
-| `POST` | `/api/v1/rca/analyze` | Trigger root-cause investigation for session. | No |
+| `POST` | `/api/v1/rca/analyze` | Trigger and persist deterministic/Gemini root-cause analysis for session. | Admin |
 | `GET` | `/api/v1/rca/{id}` | Retrieve computed investigation report. | No |
 | `GET` | `/api/v1/reports/{session_id}` | Consolidated diagnostic report. | No |
 
@@ -72,7 +72,7 @@ void ct_record_var_metadata(const char *var_name, const char *type_name, const c
 | `POST` | `/api/v2/replay/start` | Start historical Cisco telemetry replay session. | **Yes** |
 | `POST` | `/api/v2/replay/{id}/pause` | Pause an active replay session. | **Yes** |
 | `POST` | `/api/v2/replay/{id}/resume` | Resume a paused replay session. | **Yes** |
-| `GET` | `/api/v2/rca/network/{id}` | Evidence-grounded AI Root Cause Investigation for network incidents. | No |
+| `GET` | `/api/v2/rca/network/{id}` | Trigger and persist evidence-grounded deterministic/Gemini analysis for a network session. | Admin |
 | `GET` | `/api/v2/reports/{id}/html` | Download interactive HTML telemetry report with embedded charts. | No |
 | `GET` | `/api/v2/reports/{id}/pdf` | Download printable PDF report with executive summary and remediations. | No |
 | `GET` | `/api/v2/live/stream` | Server-Sent Events (SSE) stream for real-time telemetry updates. | No |

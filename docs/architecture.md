@@ -37,9 +37,12 @@ All events are versioned (`schema_version: "1.0.0"`) and include:
 - **Deterministic Pre-Analysis**: Programmatically flags memory leaks, double-frees, bounds violations, and timeout warnings before invoking any LLM.
 - **Security & Secret Redaction**: Regex-based redaction of API keys, bearer tokens, passwords, and email addresses.
 - **Prompt Injection Defense**: Sanitizes user logs against instruction override attacks.
-- **LLM Adapters**: Supports OpenAI-compatible and Gemini-compatible endpoints.
+- **GenAI adapter**: Gemini API (`gemini-3.8-flash` by default) interprets bounded, redacted CallTrace evidence, NetWatch anomaly/metric summaries, and SecureOps scanner evidence. Optional OpenAI-compatible support remains available through the same adapter.
+- **Structured output**: JSON output is size-limited and validated; trace/anomaly evidence IDs are restricted to deterministic findings. Requests have bounded timeouts/retries and failures return explicitly labeled deterministic output.
 - **Hallucination Rejection**: Rejects any AI-suggested supporting event ID that does not exist in the genuine ingested telemetry dataset.
 - **Offline Rule-Based Fallback**: Operates deterministically without requiring external API tokens, clearly designated as `rule_based_offline`.
+
+Gemini is invoked only by authenticated analysis/agent operations, not ordinary dashboard reads. Stored investigations are reused by public reports. Keep `GEMINI_API_KEY` exclusively in the backend secret manager; the Gemini free tier may use submitted content to improve Google products, so only sanitized public demo evidence should be sent unless the data owner approves otherwise.
 
 ### 1.5 FastAPI Backend (`shared/api/`)
 Exposes REST endpoints for telemetry ingestion, session queries, call tree reconstruction, memory profiling, and consolidated diagnostic reports.

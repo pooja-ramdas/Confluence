@@ -19,6 +19,6 @@ Public demonstration values are historical and marked as DEMO/replay. The Task 2
 ## Exceptions and unresolved limits
 
 - `project3-devsecops/policies/container_exceptions.json` contains expiring, exact package/CVE exceptions for unfixed base-image HIGH findings; entries remain visible in scan reports and expire 2027-02-01.
-- The Vercel repository project is linked and the Turso `confluence-prod` database exists, but the Confluence Render service and public frontend deployment are not yet active. No paid service was authorized or purchased.
-- No AI provider or GitHub remediation credential is available here. AI mode remains offline/rule-based; no API key is claimed.
+- The Render backend and Vercel public frontend are deployed; Render stores the Gemini key as a private service secret. Production Gemini API execution and persisted GenAI investigations still require a successful authenticated smoke run before they can be claimed. No paid service was authorized or purchased.
+- Gemini calls run only from the backend during authenticated analysis or bounded SecureOps runs. Sanitized evidence is treated as untrusted data, secrets and email addresses are redacted, output is JSON-validated, and only verified evidence references are retained. The deterministic analyzer remains the explicit fallback when credentials, quota, or service availability are absent. Never put Gemini credentials in `VITE_*` variables.
 - Run Semgrep, Gitleaks, Trivy, dependency audits, and the security gate through the pinned `security.yml` workflow. Its results attach to each CI/release run; do not treat absent scanner results as clean.

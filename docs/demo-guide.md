@@ -4,7 +4,7 @@ Start locally with `powershell -ExecutionPolicy Bypass -File scripts/start.ps1`;
 
 ## 1. Runtime diagnostics — CallTrace-C
 
-Open CallTrace-C, choose a recorded fault session, inspect the nested call tree and event log, then retrieve its HTML/PDF report. For a fresh Linux trace, compile an application against the public header or run the packaged `consumer_linked` example, then upload its JSONL through the authenticated trace-ingestion endpoint. Rule-based RCA is labeled when no AI provider is configured.
+Open CallTrace-C, choose a recorded fault session, inspect the nested call tree and event log, then retrieve its HTML/PDF report. For a fresh Linux trace, compile an application against the public header or run the packaged `consumer_linked` example, then upload its JSONL through the authenticated trace-ingestion endpoint. Authenticated RCA uses Gemini when `LLM_PROVIDER=gemini` and a backend `GEMINI_API_KEY` is configured; otherwise the persisted result is labeled `rule_based_offline`.
 
 ## 2. Network observability — NetWatch AI
 

@@ -35,7 +35,7 @@ from shared.schemas.security import SecurityFinding
 from shared.schemas.agent import AgentRun, AgentMode
 from shared.ai.parser import TraceParser
 from shared.ai.analyzer import DeterministicAnalyzer
-from shared.ai.llm_adapter import LLMAdapter
+from shared.ai.llm_adapter import LLMAdapter, sanitize_untrusted_log
 from agent.proposal_executor import apply_approved_proposal, ProposalExecutionError
 
 from anomaly_detection.engine import AnomalyEngine
@@ -591,11 +591,21 @@ def get_network_rca(session_id: str, _authorized: bool = Depends(verify_admin_au
     """
     anomalies = db.get_anomalies(session_id=session_id, limit=200)
     samples = db.get_metric_samples(session_id=session_id, limit=500)
-    inv = DeterministicAnalyzer.analyze_network_investigation(
-        session_id=session_id,
-        anomalies=anomalies,
-        metrics_summary={"sample_count": len(samples)}
-    )
+    grouped = {}
+    for sample in samples:
+        name = sanitize_untrusted_log(str(sample.get("metric_name", "unknown")))[:80]
+        values = grouped.setdefault(name, [])
+        if len(values) < 100:
+            values.append(float(sample.get("value", 0)))
+    metric_summary = {
+        "sample_count": len(samples),
+        "metrics": {
+            name: {"count": len(values), "min": min(values), "max": max(values),
+                  "mean": round(sum(values) / len(values), 4)}
+            for name, values in grouped.items() if values
+        },
+    }
+    inv = llm_adapter.analyze_network(session_id, anomalies, metric_summary)
     db.save_investigation(inv.model_dump())
     return inv
 

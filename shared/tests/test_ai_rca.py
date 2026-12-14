@@ -100,3 +100,109 @@ def test_llm_hallucination_rejection():
     # ev-FAKE-999 must NOT be in supporting_event_ids
     assert "ev-FAKE-999" not in inv.supporting_event_ids
     assert "ev-valid-001" in inv.supporting_event_ids
+
+
+def test_gemini_model_configuration(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = LLMAdapter()
+    assert adapter.provider == "gemini"
+    assert adapter.gemini_model == "gemini-3.8-flash"
+
+
+def test_network_analysis_uses_gemini_and_preserves_verified_evidence(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = LLMAdapter()
+    anomaly = {
+        "anomaly_id": "anomaly-real-1", "session_id": "net-1", "severity": "HIGH",
+        "metric_name": "interface_errors", "observed_value": 12, "expected_value": 2,
+        "description": "Observed interface error increase", "timestamp_utc": "2026-01-01T00:00:00Z",
+    }
+    adapter._call_gemini = lambda *_: {
+        "incident_summary": "Interface errors rose in the measured sample.", "severity": "HIGH",
+        "suspected_root_causes": ["Possible link or queue issue"],
+        "supporting_event_ids": ["anomaly-real-1", "invented-id"], "affected_functions": ["interface_errors"],
+        "alternative_explanations": ["Transient traffic burst"], "recommended_remediations": ["Inspect interface counters"],
+        "uncertainty_and_limitations": "The sample does not establish physical cause.",
+    }
+    result = adapter.analyze_network("net-1", [anomaly], {"sample_count": 2, "metrics": {"interface_errors": {"mean": 7}}})
+    assert result.analysis_mode == "gemini"
+    assert result.model_name == "gemini-3.8-flash"
+    assert result.supporting_event_ids == ["anomaly-real-1"]
+    assert result.evidence_items[0].description.startswith("Observed interface error increase")
+
+
+def test_network_analysis_falls_back_when_credentials_missing(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    result = LLMAdapter().analyze_network("net-empty", [], {"sample_count": 0})
+    assert result.analysis_mode == "rule_based_offline"
+
+
+def test_trace_analysis_uses_configured_gemini(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = LLMAdapter()
+    adapter._call_gemini = lambda *_: {
+        "incident_summary": "No deterministic fault was present in the supplied trace.", "severity": "LOW",
+        "suspected_root_causes": ["No fault identified"], "supporting_event_ids": [],
+        "affected_functions": [], "alternative_explanations": [], "recommended_remediations": [],
+        "uncertainty_and_limitations": "Only the supplied trace was assessed.",
+    }
+    event = TraceEvent(
+        session_id="trace-ok", sequence_number=1, timestamp_us=1000, monotonic_ns=1000, pid=1, tid=1,
+        event_type="LOG", payload=TraceEventPayload(message="safe diagnostic"),
+    )
+    result = adapter.analyze("trace-ok", [event])
+    assert result.analysis_mode == "gemini"
+    assert result.model_name == "gemini-3.8-flash"
+
+
+def test_gemini_malformed_response_is_rejected(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = LLMAdapter()
+    monkeypatch.setattr(adapter, "_call_gemini", lambda *_: {"incident_summary": "bad"})
+    result = adapter.analyze_network("net-invalid", [], {"sample_count": 0})
+    assert result.analysis_mode == "rule_based_offline"
+
+
+def test_gemini_transport_uses_header_and_retries_quota(monkeypatch):
+    import httpx
+    import shared.ai.llm_adapter as adapter_module
+
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-test-key")
+    monkeypatch.setattr(adapter_module.time, "sleep", lambda *_: None)
+    observed = []
+    responses = [
+        httpx.Response(429, json={"error": "quota"}),
+        httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"ok":true}'}]}}]}),
+    ]
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, url, headers, json):
+            observed.append((url, headers, json))
+            response = responses.pop(0)
+            response.request = httpx.Request("POST", url)
+            return response
+
+    monkeypatch.setattr(adapter_module.httpx, "Client", FakeClient)
+    result = LLMAdapter()._call_gemini("system", "bounded evidence")
+    assert result == {"ok": True}
+    assert len(observed) == 2
+    assert observed[0][1]["x-goog-api-key"] == "secret-test-key"
+    assert "key=" not in observed[0][0]
+    assert observed[0][2]["generationConfig"]["maxOutputTokens"] == 1200
