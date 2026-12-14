@@ -252,7 +252,8 @@ class LLMAdapter:
             "uncertainty_and_limitations (string). Supporting IDs must come only from evidence.event_id."
         )
         try:
-            raw = self._call_openai(system, json.dumps(payload)) if self.provider == "openai" else self._call_gemini(system, json.dumps(payload))
+            bounded_evidence = json.dumps(payload, separators=(",", ":"))[:24000]
+            raw = self._call_openai(system, bounded_evidence) if self.provider == "openai" else self._call_gemini(system, bounded_evidence)
             if any(not isinstance(raw.get(k), list) for k in ("suspected_root_causes", "supporting_event_ids", "affected_functions", "alternative_explanations", "recommended_remediations")):
                 return fallback
             if not isinstance(raw.get("incident_summary"), str) or not isinstance(raw.get("uncertainty_and_limitations"), str):

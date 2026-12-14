@@ -142,6 +142,21 @@ def test_network_analysis_falls_back_when_credentials_missing(monkeypatch):
     assert result.analysis_mode == "rule_based_offline"
 
 
+def test_network_gemini_evidence_input_is_bounded(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = LLMAdapter()
+    captured = []
+    monkeypatch.setattr(adapter, "_call_gemini", lambda _system, user: captured.append(user) or {
+        "incident_summary": "Telemetry summary.", "severity": "LOW", "suspected_root_causes": [],
+        "supporting_event_ids": [], "affected_functions": [], "alternative_explanations": [],
+        "recommended_remediations": [], "uncertainty_and_limitations": "Measured samples only.",
+    })
+    result = adapter.analyze_network("net-large", [], {"sample_count": 0, "context": "x" * 30000})
+    assert result.analysis_mode == "gemini"
+    assert len(captured[0]) <= 24000
+
+
 def test_trace_analysis_uses_configured_gemini(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
