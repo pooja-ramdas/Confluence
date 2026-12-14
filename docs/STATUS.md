@@ -1,5 +1,11 @@
 # Confluence Project Status
 
+## Gemini production checkpoint — 2026-12-15
+- Render admin credential was rotated; service remains live. Anonymous `/ready` returned HTTP 200 with `database=connected`; `/health/ai-provider` reports Gemini `gemini-3.8-flash` configured, but explicitly says connectivity was not checked.
+- Authenticated `scripts/regenerate_public_genai.py` ran against production over HTTPS and stopped on fallback. Read-only stored report metadata: CallTrace Gemini **2/8** (6 deterministic), NetWatch Gemini **0/12** (12 deterministic); no production SecureOps Gemini response verified. Render logs show `HTTP 429` and `ReadTimeout` during Network GenAI attempts. The fallback remains correctly labeled. Do not enable billing or retry the batch until the Google AI Studio project quota is available; rate limits are project/model-specific and daily quotas reset at midnight Pacific ([official rate-limit docs](https://ai.google.dev/gemini-api/docs/rate-limits)).
+- Targeted local GenAI, redaction, fallback and agent tests: **22 passed**. Remote checks on `a2bd11ae0b22c255355879c9656bab27af6f2507`: backend tests, native C/CTest, SecureOps security and Vercel deployment all **success**. GitHub workflow run IDs: `49405364687`, `49405364961`; Vercel deployment check is successful.
+- Next: inspect the signed-in AI Studio project's active quota/status without enabling billing; after quota becomes available, run the bounded backfill again, then verify actual Gemini metadata in all three modules. Do not claim full Gemini production verification before that succeeds.
+
 ## Targeted public-demo enhancement checkpoint
 - Hero enhancement is committed as `60e0caf`: 21 instanced tetrahedral forms, pointer/touch response, reduced-motion/visibility pauses, static fallback and cleanup; navigation mark unchanged.
 - Prepared four compact Cisco telemetry recordings with the existing parser from the official CDLA-Permissive-1.0 dataset at commit `476974db933f789d311029da9fef4c09dbe914eb`: baseline (1,100 samples), BGP event window (1,364), transceiver pull (1,452), and administrative shutdown (1,804). Source files remain untracked/ignored; only sanitized recordings and license notice are versioned.
