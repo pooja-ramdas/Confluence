@@ -27,7 +27,7 @@ $env:ADMIN_AUTH_TOKEN = (& python -c "import secrets; print(secrets.token_urlsaf
 docker compose up --build -d
 ```
 
-Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/api/docs>. Keep the collector `API_AUTH_TOKEN` separate from the operator-only `ADMIN_AUTH_TOKEN`. The container initializes public recordings at startup through authenticated ingestion: CallTrace runs its native safe scenarios, NetWatch measures bounded Linux workloads with the native collector, and Cisco samples are parsed from the licensed source dataset through the existing replay pipeline. Cisco source files are not bundled; sanitized compact samples and the CDLA-Permissive-1.0 notice are in `demo/public_samples/`. The initializer is stable-ID/idempotent and requires both backend tokens. Optional Gemini GenAI runs only on authenticated analysis/agent actions; set backend-only `LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.8-flash`, and `GEMINI_API_KEY`. Stored historical investigations are served to public demo readers without additional model calls. Missing credentials, quota exhaustion, invalid output, or request failures use clearly labeled deterministic analysis. See [Gemini integration and deployment](docs/deployment.md#gemini-genai). Read-only anonymous API access is limited to records explicitly marked as public demos; private telemetry and all ingestion/agent operations stay authenticated.
+Open <http://localhost:8080>; the API and OpenAPI docs are at <http://localhost:8000/api/docs>. Keep the collector `API_AUTH_TOKEN` separate from the operator-only `ADMIN_AUTH_TOKEN`. The container initializes public recordings at startup through authenticated ingestion: CallTrace runs its native safe scenarios, NetWatch measures bounded Linux workloads with the native collector, and Cisco samples are parsed from the licensed source dataset through the existing replay pipeline. Cisco source files are not bundled; sanitized compact samples and the CDLA-Permissive-1.0 notice are in `demo/public_samples/`. The initializer is stable-ID/idempotent and requires both backend tokens. Authenticated analysis uses Gemini first and Groq/Qwen as the configured secondary provider; deterministic analysis remains the final fallback. Keep `GEMINI_API_KEY` and `GROQ_API_KEY` backend-only. Stored historical investigations are served to public demo readers without additional model calls. See [GenAI integration and deployment](docs/deployment.md#genai). Read-only anonymous API access is limited to records explicitly marked as public demos; private telemetry and all ingestion/agent operations stay authenticated.
 
 For frontend development: `cd dashboard/frontend; npm ci; npm run dev`. See [dashboard/frontend/README.md](dashboard/frontend/README.md).
 
@@ -66,7 +66,7 @@ For frontend development: `cd dashboard/frontend; npm ci; npm run dev`. See [das
 |  |   FastAPI REST     |   |   SQLite Storage      |   |   Root Cause Engine   |  |
 |  |   - Ingestion API  |-->|   - WAL Mode Enabled  |<--|   - Deterministic Rules|  |
 |  |   - Sessions & Tree|   |   - Schema Migrations |   |   - Secret Redaction  |  |
-|  |   - RCA & Reports  |   |   - Bounded Retention |   |   - Gemini GenAI      |  |
+|  |   - RCA & Reports  |   |   - Bounded Retention |   | Gemini > Groq > Rules |  |
 |  +--------------------+   +-----------------------+   +-----------------------+  |
 +----------------------------------------------------------------------------------+
 ```

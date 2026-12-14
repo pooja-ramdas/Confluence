@@ -19,7 +19,7 @@ class AIInvestigation(BaseModel):
     investigation_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     session_id: str
     timestamp_utc: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    analysis_mode: str = Field(description="'rule_based_offline', 'openai', or 'gemini'")
+    analysis_mode: str = Field(description="'rule_based_offline', 'openai', 'gemini', or 'groq'")
     model_name: Optional[str] = None
     incident_summary: str
     severity: str = Field(description="LOW, MEDIUM, HIGH, CRITICAL")

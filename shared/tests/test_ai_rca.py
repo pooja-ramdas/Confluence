@@ -185,7 +185,7 @@ def test_gemini_malformed_response_is_rejected(monkeypatch):
     assert result.analysis_mode == "rule_based_offline"
 
 
-def test_gemini_transport_uses_header_and_retries_quota(monkeypatch):
+def test_gemini_transport_uses_header_and_does_not_retry_quota(monkeypatch):
     import httpx
     import shared.ai.llm_adapter as adapter_module
 
@@ -193,10 +193,7 @@ def test_gemini_transport_uses_header_and_retries_quota(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "secret-test-key")
     monkeypatch.setattr(adapter_module.time, "sleep", lambda *_: None)
     observed = []
-    responses = [
-        httpx.Response(429, json={"error": "quota"}),
-        httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"ok":true}'}]}}]}),
-    ]
+    responses = [httpx.Response(429, headers={"Retry-After": "45"}, json={"error": "quota"})]
 
     class FakeClient:
         def __init__(self, **_kwargs):
@@ -215,9 +212,9 @@ def test_gemini_transport_uses_header_and_retries_quota(monkeypatch):
             return response
 
     monkeypatch.setattr(adapter_module.httpx, "Client", FakeClient)
-    result = LLMAdapter()._call_gemini("system", "bounded evidence")
-    assert result == {"ok": True}
-    assert len(observed) == 2
+    with pytest.raises(httpx.HTTPStatusError):
+        LLMAdapter()._call_gemini("system", "bounded evidence")
+    assert len(observed) == 1
     assert observed[0][1]["x-goog-api-key"] == "secret-test-key"
     assert "key=" not in observed[0][0]
     assert observed[0][2]["generationConfig"]["maxOutputTokens"] == 1200
