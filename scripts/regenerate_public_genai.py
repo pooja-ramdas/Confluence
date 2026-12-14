@@ -38,12 +38,17 @@ def regenerate(path, kind, counts):
         counts["failed"] += 1
         if exc.code == 429:
             counts["quota_limited"] = True
-            return False
-        return True
+        else:
+            counts["stopped_on_error"] = True
+        return False
     if result.get("analysis_mode") == "gemini" and result.get("model_name") == MODEL:
         counts[kind] += 1
     else:
         counts["failed"] += 1
+        # The API intentionally returns deterministic output on provider failure.
+        # Stop here rather than making more requests after one failed GenAI attempt.
+        counts["stopped_on_fallback"] = True
+        return False
     time.sleep(DELAY)
     return True
 
@@ -57,7 +62,8 @@ def main():
 
     traces = request("/api/v1/traces/sessions?limit=500")
     netwatch = request("/api/v2/sessions?limit=500")
-    regenerated = {"calltrace": 0, "netwatch": 0, "skipped": 0, "failed": 0, "quota_limited": False}
+    regenerated = {"calltrace": 0, "netwatch": 0, "skipped": 0, "failed": 0, "quota_limited": False,
+                   "stopped_on_error": False, "stopped_on_fallback": False}
 
     for item in traces:
         sid = urllib.parse.quote(item["session_id"], safe="")
@@ -68,7 +74,7 @@ def main():
         if not regenerate("/api/v1/rca/analyze?session_id=" + sid, "calltrace", regenerated):
             break
 
-    for item in ([] if regenerated["quota_limited"] else netwatch):
+    for item in ([] if regenerated["quota_limited"] or regenerated["stopped_on_error"] or regenerated["stopped_on_fallback"] else netwatch):
         sid = urllib.parse.quote(item["session_id"], safe="")
         try:
             latest = request("/api/v2/sessions/" + sid + "/investigation")

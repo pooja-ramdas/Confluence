@@ -110,8 +110,12 @@ class LLMAdapter:
                 raw_llm_json = self._call_openai(system_prompt, user_content)
             elif self.provider == "gemini":
                 raw_llm_json = self._call_gemini(system_prompt, user_content)
-        except Exception as e:
-            logger.warning(f"LLM API call failed ({e}); falling back to deterministic offline RCA.")
+        except Exception as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            logger.warning(
+                "LLM API call failed (%s, HTTP %s); falling back to deterministic offline RCA.",
+                type(exc).__name__, status_code or "n/a",
+            )
             return DeterministicAnalyzer.generate_offline_rca(session_id, events)
 
         if not raw_llm_json:
@@ -264,7 +268,11 @@ class LLMAdapter:
                 session_id, raw, allowed_ids, fallback.evidence_items, lambda: fallback
             )
         except Exception as exc:
-            logger.warning("Network GenAI analysis failed; using deterministic fallback (%s)", type(exc).__name__)
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            logger.warning(
+                "Network GenAI analysis failed; using deterministic fallback (%s, HTTP %s)",
+                type(exc).__name__, status_code or "n/a",
+            )
             return fallback
 
     def _build_and_validate_investigation(
