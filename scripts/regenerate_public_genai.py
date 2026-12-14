@@ -35,6 +35,10 @@ def regenerate(path, kind, counts):
     try:
         result = request(path, method="POST" if kind == "calltrace" else "GET")
     except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            # Public mixed-module session listings can contain sessions without a trace report.
+            counts["skipped"] += 1
+            return True
         counts["failed"] += 1
         if exc.code == 429:
             counts["quota_limited"] = True
