@@ -25,6 +25,8 @@ The local Windows-native deployment is verified at `http://localhost:8080`, with
 3. In Vercel, import the repository at root `.`, set Production `VITE_API_BASE_URL` to the assigned Render origin, and deploy the static frontend.
 4. Verify the public Vercel page, frontend-to-API requests, `/api/docs` on Render, report downloads, and Turso writes/reads after a backend restart. Keep native collection and long-running privileged execution on an authorized Linux host or worker.
 
+To refresh public historical investigations after changing the backend model, run `python scripts/regenerate_public_genai.py` in a trusted operator environment with `CONFLUENCE_API_URL` and `ADMIN_AUTH_TOKEN` set server-side. The script uses only public-listed sessions, skips already-current Gemini results, waits between requests, and stops on a Gemini 429 quota response. It never sends credentials to the frontend or commits them.
+
 Cisco replay is disabled unless `CISCO_BGP_CLEAR_CSV` and/or `CISCO_PORT_FLAP_CSV` points to a licensed dataset file available to the API container. Without those files, the API returns 503 rather than creating an empty replay session.
 
 ## Local Docker

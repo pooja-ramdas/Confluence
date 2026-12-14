@@ -31,6 +31,23 @@ def current_model_matches(investigation):
     return investigation and investigation.get("analysis_mode") == "gemini" and investigation.get("model_name") == MODEL
 
 
+def regenerate(path, kind, counts):
+    try:
+        result = request(path, method="POST" if kind == "calltrace" else "GET")
+    except urllib.error.HTTPError as exc:
+        counts["failed"] += 1
+        if exc.code == 429:
+            counts["quota_limited"] = True
+            return False
+        return True
+    if result.get("analysis_mode") == "gemini" and result.get("model_name") == MODEL:
+        counts[kind] += 1
+    else:
+        counts["failed"] += 1
+    time.sleep(DELAY)
+    return True
+
+
 def main():
     if not TOKEN:
         raise SystemExit("Set ADMIN_AUTH_TOKEN in the server-side shell; no token is read from arguments or printed.")
@@ -40,7 +57,7 @@ def main():
 
     traces = request("/api/v1/traces/sessions?limit=500")
     netwatch = request("/api/v2/sessions?limit=500")
-    regenerated = {"calltrace": 0, "netwatch": 0, "skipped": 0}
+    regenerated = {"calltrace": 0, "netwatch": 0, "skipped": 0, "failed": 0, "quota_limited": False}
 
     for item in traces:
         sid = urllib.parse.quote(item["session_id"], safe="")
@@ -48,14 +65,10 @@ def main():
         if current_model_matches(latest):
             regenerated["skipped"] += 1
             continue
-        result = request("/api/v1/rca/analyze?session_id=" + sid, "POST")
-        if result.get("analysis_mode") == "gemini" and result.get("model_name") == MODEL:
-            regenerated["calltrace"] += 1
-        else:
-            regenerated["skipped"] += 1
-        time.sleep(DELAY)
+        if not regenerate("/api/v1/rca/analyze?session_id=" + sid, "calltrace", regenerated):
+            break
 
-    for item in netwatch:
+    for item in ([] if regenerated["quota_limited"] else netwatch):
         sid = urllib.parse.quote(item["session_id"], safe="")
         try:
             latest = request("/api/v2/sessions/" + sid + "/investigation")
@@ -66,12 +79,8 @@ def main():
         if current_model_matches(latest):
             regenerated["skipped"] += 1
             continue
-        result = request("/api/v2/rca/network/" + sid, "GET")
-        if result.get("analysis_mode") == "gemini" and result.get("model_name") == MODEL:
-            regenerated["netwatch"] += 1
-        else:
-            regenerated["skipped"] += 1
-        time.sleep(DELAY)
+        if not regenerate("/api/v2/rca/network/" + sid, "netwatch", regenerated):
+            break
 
     print(json.dumps(regenerated, sort_keys=True))
 
