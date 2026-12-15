@@ -11,6 +11,14 @@ Architecture and operating details: [architecture](docs/architecture.md) · [API
 
 ---
 
+## Architecture Overview
+
+```
+
+```
+<img width="5022" height="4248" alt="Incedo drawio (2)" src="https://github.com/user-attachments/assets/24eeffaf-eac4-403f-8a67-162031e4be8d" />
+---
+
 ## Local startup
 
 ### Windows startup (Docker or native fallback)
@@ -33,47 +41,7 @@ For frontend development: `cd dashboard/frontend; npm ci; npm run dev`. See [das
 
 ---
 
-## Architecture Overview
-
-```
-                      +---------------------------------------+
-                      |           Target Workload             |
-                      |  (C11 / Linux x86-64 / WSL2 Services) |
-                      +-------------------+-------------------+
-                                          |
-                                          | CT_ENTER / CT_EXIT / CT_MALLOC
-                                          v
-                      +---------------------------------------+
-                      |              CallTrace-C              |
-                      |   libcalltrace.so / libcalltrace.a    |
-                      |   Thread-Local Stacks, Ring Buffer,   |
-                      |   Tombstone Memory & Bounds Intercept |
-                      +-------------------+-------------------+
-                                          |
-                                          | JSONL Trace Streaming
-                                          v
-                      +---------------------------------------+
-                      |         Trace Uploader Agent          |
-                      |   (scripts/upload_trace.py / REST)    |
-                      +-------------------+-------------------+
-                                          |
-                                          | POST /api/v1/traces/ingest
-                                          v
-+----------------------------------------------------------------------------------+
-|                              Confluence Backend Service                          |
-|                                                                                  |
-|  +--------------------+   +-----------------------+   +-----------------------+  |
-|  |   FastAPI REST     |   |   SQLite Storage      |   |   Root Cause Engine   |  |
-|  |   - Ingestion API  |-->|   - WAL Mode Enabled  |<--|   - Deterministic Rules|  |
-|  |   - Sessions & Tree|   |   - Schema Migrations |   |   - Secret Redaction  |  |
-|  |   - RCA & Reports  |   |   - Bounded Retention |   | Gemini > Groq > Rules |  |
-|  +--------------------+   +-----------------------+   +-----------------------+  |
-+----------------------------------------------------------------------------------+
-```
-
----
-
-## Monorepo Layout
+## Layout
 
 ```
 .
