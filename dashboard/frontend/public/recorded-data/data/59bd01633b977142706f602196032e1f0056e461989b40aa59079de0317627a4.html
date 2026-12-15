@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Confluence Telemetry Report — CallTrace-C (public-demo-trace-combined)</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 40px; color: #1e293b; background: #f8fafc; }
+  .container { max-width: 1000px; margin: 0 auto; background: #ffffff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+  h1 { color: #0f172a; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; }
+  h2 { color: #1e293b; margin-top: 28px; border-bottom: 1px solid #cbd5e1; padding-bottom: 8px; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .badge-CRITICAL { background: #fee2e2; color: #991b1b; }
+  .badge-HIGH { background: #ffedd5; color: #9a3412; }
+  .badge-MEDIUM { background: #fef9c3; color: #854d0e; }
+  .badge-LOW { background: #dcfce7; color: #166534; }
+  .meta-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; background: #f1f5f9; padding: 16px; border-radius: 6px; margin: 20px 0; }
+  .meta-item strong { display: block; font-size: 12px; color: #64748b; text-transform: uppercase; }
+  .meta-item span { font-size: 15px; font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+  th { background: #f8fafc; font-weight: 600; color: #475569; }
+  tr:hover { background: #f8fafc; }
+  .chart-box { text-align: center; margin: 24px 0; }
+  .chart-box img { max-width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; }
+  .box-info { background: #eff6ff; border-left: 4px solid #3b82f6; padding: 16px; border-radius: 4px; margin: 20px 0; }
+  .box-warning { background: #fefce8; border-left: 4px solid #eab308; padding: 16px; border-radius: 4px; margin: 20px 0; }
+  ul { padding-left: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Confluence Telemetry Report — CallTrace-C (public-demo-trace-combined)</h1>
+
+  <div class="meta-box">
+    <div class="meta-item"><strong>Session ID</strong><span>public-demo-trace-combined</span></div>
+    <div class="meta-item"><strong>Environment / Scope</strong><span>PUBLIC DEMO / Combined correlated runtime incident</span></div>
+    <div class="meta-item"><strong>Generated UTC</strong><span>2026-12-15 00:03:45 UTC</span></div>
+    <div class="meta-item"><strong>Total Records</strong><span>4</span></div>
+    <div class="meta-item"><strong>Overall Severity</strong><span class="badge badge-CRITICAL">CRITICAL</span></div>
+    <div class="meta-item"><strong>Report Type</strong><span>CallTrace-C</span></div>
+  </div>
+
+  <h2>Executive Summary</h2>
+  <div class="box-info">
+    <p><strong>Identified 10 operational fault(s) including: DOUBLE_FREE, ALLOCATION_FAILURE, FUNCTION_TIMEOUT, ERROR_LOG, MEMORY_LEAK, BOUNDS_VIOLATION.</strong></p>
+  </div>
+
+  
+
+  
+  <h2>Detected Anomaly Incidents (4)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Timestamp UTC</th>
+        <th>Type / Metric</th>
+        <th>Severity</th>
+        <th>Observed</th>
+        <th>Expected</th>
+        <th>Method</th>
+        <th>Description</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td>2026-12-11T21:59:52.457497Z</td>
+        <td><code>TIMEOUT_WARNING</code></td>
+        <td><span class="badge badge-MEDIUM">MEDIUM</span></td>
+        <td>-</td>
+        <td>-</td>
+        <td>CALLTRACE_EVENT</td>
+        <td>Function exceeded configured timeout threshold</td>
+      </tr>
+      
+      <tr>
+        <td>2026-12-11T21:59:52.457537Z</td>
+        <td><code>BOUNDS_VIOLATION</code></td>
+        <td><span class="badge badge-HIGH">HIGH</span></td>
+        <td>-</td>
+        <td>8.00</td>
+        <td>CALLTRACE_EVENT</td>
+        <td>Array bounds violation intercepted</td>
+      </tr>
+      
+      <tr>
+        <td>2026-12-11T21:59:52.457607Z</td>
+        <td><code>DOUBLE_FREE_ATTEMPT</code></td>
+        <td><span class="badge badge-HIGH">HIGH</span></td>
+        <td>0.00</td>
+        <td>-</td>
+        <td>CALLTRACE_EVENT</td>
+        <td>Intercepted double-free attempt</td>
+      </tr>
+      
+      <tr>
+        <td>2026-12-11T21:59:52.457773Z</td>
+        <td><code>TIMEOUT_WARNING</code></td>
+        <td><span class="badge badge-MEDIUM">MEDIUM</span></td>
+        <td>-</td>
+        <td>-</td>
+        <td>CALLTRACE_EVENT</td>
+        <td>Function exceeded configured timeout threshold</td>
+      </tr>
+      
+    </tbody>
+  </table>
+  
+
+  
+  <h2>CallTrace-C Function Execution Profile</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Function Name</th>
+        <th>Calls</th>
+        <th>Total Time (ms)</th>
+        <th>Avg Time (ms)</th>
+        <th>Allocated Bytes</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td><code>scenario_combined</code></td>
+        <td>1</td>
+        <td>60.501</td>
+        <td>60.501</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_normal</code></td>
+        <td>1</td>
+        <td>0.033</td>
+        <td>0.033</td>
+        <td>512</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_nested</code></td>
+        <td>1</td>
+        <td>0.082</td>
+        <td>0.082</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>level_a</code></td>
+        <td>1</td>
+        <td>0.061</td>
+        <td>0.061</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>level_b</code></td>
+        <td>1</td>
+        <td>0.045</td>
+        <td>0.045</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>level_c</code></td>
+        <td>1</td>
+        <td>0.030</td>
+        <td>0.030</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_timeout</code></td>
+        <td>1</td>
+        <td>60.093</td>
+        <td>60.093</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_bounds</code></td>
+        <td>1</td>
+        <td>0.046</td>
+        <td>0.046</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_double_free</code></td>
+        <td>1</td>
+        <td>0.048</td>
+        <td>0.048</td>
+        <td>128</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_alloc_fail</code></td>
+        <td>1</td>
+        <td>0.030</td>
+        <td>0.030</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>scenario_leak</code></td>
+        <td>1</td>
+        <td>0.027</td>
+        <td>0.027</td>
+        <td>2048</td>
+      </tr>
+      
+    </tbody>
+  </table>
+  
+
+  
+  <h2>Root Cause Analysis & Recommended Remediations</h2>
+  <div class="box-warning">
+    <h3>Suspected Root Causes</h3>
+    <ul>
+      
+      <li>Tracked memory leak of 512 bytes at pointer demo-allocation-0001 allocated in demo/sample_c_app/main.c:16</li>
+      
+      <li>Tracked memory leak of 128 bytes at pointer demo-allocation-0002 allocated in demo/sample_c_app/main.c:94</li>
+      
+      <li>Tracked memory leak of 2048 bytes at pointer demo-allocation-0004 allocated in demo/sample_c_app/main.c:68</li>
+      
+      <li>Double-free attempt intercepted for pointer demo-allocation-0002 at demo/sample_c_app/main.c:100</li>
+      
+      <li>Function 'scenario_timeout' exceeded configured timeout threshold (Nonems) with duration 60093us</li>
+      
+      <li>Array bounds violation in variable 'numbers': attempted access at index 15 but size is 8 (in demo/sample_c_app/main.c:115)</li>
+      
+      <li>Logged error [3001]: Array bounds check prevented out-of-bounds index 15 (max 8) at demo/sample_c_app/main.c:116</li>
+      
+      <li>Memory allocation failed for size 9223372036854775807 in demo/sample_c_app/main.c:82</li>
+      
+      <li>Logged error [2004]: Allocation of 9223372036854775807 bytes safely failed and was intercepted at demo/sample_c_app/main.c:84</li>
+      
+      <li>Function 'scenario_combined' exceeded configured timeout threshold (Nonems) with duration 60501us</li>
+      
+    </ul>
+    <h3>Actionable Remediations</h3>
+    <ul>
+      
+      <li><strong>Enforce index check 'index < 8' prior to array indexing in demo/sample_c_app/main.c</strong></li>
+      
+      <li><strong>Remove duplicate free call at demo/sample_c_app/main.c:100 and set pointer to NULL after freeing</strong></li>
+      
+      <li><strong>Profile and optimize 'scenario_combined', offload blocking I/O to worker thread, or increase timeout threshold</strong></li>
+      
+      <li><strong>Investigate error root cause identified by error code and log message</strong></li>
+      
+      <li><strong>Check system memory limits, validate requested size before allocation, and handle NULL return values safely</strong></li>
+      
+      <li><strong>Add corresponding free() or CT_FREE() call for pointer allocated at demo/sample_c_app/main.c:16</strong></li>
+      
+      <li><strong>Add corresponding free() or CT_FREE() call for pointer allocated at demo/sample_c_app/main.c:94</strong></li>
+      
+      <li><strong>Add corresponding free() or CT_FREE() call for pointer allocated at demo/sample_c_app/main.c:68</strong></li>
+      
+      <li><strong>Profile and optimize 'scenario_timeout', offload blocking I/O to worker thread, or increase timeout threshold</strong></li>
+      
+    </ul>
+    <h3>Limitations & Uncertainty</h3>
+    <p style="font-size: 13px; color: #64748b;">Deterministic offline analysis is based on programmatic rule evaluation without LLM reasoning. Uninstrumented external libraries are not covered.</p>
+  </div>
+  
+</div>
+</body>
+</html>

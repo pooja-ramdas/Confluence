@@ -6,7 +6,11 @@ export function requireApiBase(production = import.meta.env.PROD, base = getApiB
   if (production && !base) throw new ApiError('Backend API URL is not configured. Set VITE_API_BASE_URL in the frontend deployment or configure an API origin in Connection settings.');
   return base;
 }
-export function setApiBase(value: string) { localStorage.setItem('confluence.apiBase', value.trim().replace(/\/$/, '')); }
+export function setApiBase(value: string) {
+  const next = value.trim().replace(/\/$/, '');
+  if (next !== getApiBase()) { publicManifest = undefined; publicAssets.clear(); liveListData.clear(); }
+  localStorage.setItem('confluence.apiBase', next);
+}
 let bearerToken = '';
 export function setBearerToken(value: string) { bearerToken = value.trim(); }
 export function hasBearerToken() { return bearerToken.length > 0; }
@@ -25,10 +29,72 @@ export class ApiError extends Error {
   constructor(message: string, public status = 0) { super(message); this.name = 'ApiError'; }
 }
 
+type PublicRecordingManifest = {schema_version: number; api_origin: string; resources: Record<string, string>; reports: Record<string, string>};
+let publicManifest: Promise<PublicRecordingManifest | null> | undefined;
+const publicAssets = new Map<string, Promise<Response>>();
+const liveListData = new Map<string, {value: unknown; at: number}>();
+const liveListRefresh = new Set<string>();
+const LIVE_SESSION_LIST = '/api/v2/sessions?limit=200&source_scope=LIVE';
+
+function isRecordingRead(path: string) {
+  return path.startsWith('/api/v1/traces/sessions') || path.startsWith('/api/v1/reports/') ||
+    path.startsWith('/api/v2/sessions') || path.startsWith('/api/v2/anomalies') || path.startsWith('/api/v2/reports/');
+}
+
+async function getPublicManifest(): Promise<PublicRecordingManifest | null> {
+  publicManifest ??= fetch('/recorded-data/manifest.json', {cache: 'no-cache'})
+    .then(async response => {
+      if (!response.ok) return null;
+      const manifest = await response.json() as PublicRecordingManifest;
+      return manifest.schema_version === 1 && manifest.api_origin === getApiBase() ? manifest : null;
+    })
+    .catch(() => null);
+  return publicManifest;
+}
+
+async function readPublicRecording(path: string, report = false): Promise<Response | null> {
+  const manifest = await getPublicManifest();
+  const asset = (report ? manifest?.reports : manifest?.resources)?.[path];
+  if (!asset || !/^\/recorded-data\/data\/[a-f0-9]{64}\.(json|html|pdf)$/.test(asset)) return null;
+  try {
+    let pending = publicAssets.get(asset);
+    if (!pending) {
+      pending = fetch(asset, {cache: 'force-cache'});
+      publicAssets.set(asset, pending);
+    }
+    const response = await pending;
+    if (!response.ok) { publicAssets.delete(asset); return null; }
+    return response.clone();
+  } catch { publicAssets.delete(asset); return null; }
+}
+
+function refreshLiveSessionList(path: string, base: string) {
+  const cached = liveListData.get(path);
+  if ((cached && Date.now() - cached.at < 10_000) || liveListRefresh.has(path)) return;
+  liveListRefresh.add(path);
+  void fetch(base + path).then(async response => {
+    if (response.ok && getApiBase() === base) liveListData.set(path, {value: await response.json(), at: Date.now()});
+  }).catch(() => undefined).finally(() => liveListRefresh.delete(path));
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const base = requireApiBase();
   const headers = new Headers(options.headers);
   if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`);
+  if (!bearerToken && (options.method || 'GET').toUpperCase() === 'GET' && isRecordingRead(path)) {
+    if (path === LIVE_SESSION_LIST) {
+      const current = liveListData.get(path);
+      if (current && Date.now() - current.at < 25_000) {
+        refreshLiveSessionList(path, base);
+        return current.value as T;
+      }
+    }
+    const snapshot = await readPublicRecording(path);
+    if (snapshot) {
+      if (path === LIVE_SESSION_LIST) refreshLiveSessionList(path, base);
+      try { return await snapshot.json() as T; } catch { /* use the authoritative API if an asset is invalid */ }
+    }
+  }
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   let response: Response;
   try { response = await fetch(`${base}${path}`, { ...options, headers }); }
@@ -41,16 +107,27 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   return response.json() as Promise<T>;
 }
 
+function startDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.hidden = true;
+  document.body.append(anchor);
+  anchor.click();
+  window.setTimeout(() => { anchor.remove(); URL.revokeObjectURL(url); }, 30_000);
+}
+
 export async function download(path: string, filename: string) {
+  if (!bearerToken && isRecordingRead(path)) {
+    const snapshot = await readPublicRecording(path, true);
+    if (snapshot) { startDownload(await snapshot.blob(), filename); return; }
+  }
   const base = requireApiBase();
   const headers = new Headers(); if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`);
   let response: Response;
   try { response = await fetch(`${base}${path}`, { headers }); }
   catch (error) { throw new ApiError(error instanceof Error ? error.message : 'Backend unavailable'); }
   if (!response.ok) throw new ApiError(`${response.status} ${response.statusText}`, response.status);
-  const url = URL.createObjectURL(await response.blob());
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  startDownload(await response.blob(), filename);
 }
 
 export async function authorizedText(path: string): Promise<string> {

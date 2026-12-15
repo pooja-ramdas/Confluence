@@ -7,7 +7,9 @@ type ReportItem = {kind: 'CALLTRACE' | 'NETWATCH' | 'SECUREOPS'; id: string; gen
 
 export default function Reports({authorized}: {authorized: boolean}) {
   const trace = useApi(signal => endpoints.traceSessions(signal));
-  const network = useApi(signal => endpoints.netwatchSessions(undefined, signal));
+  const network = useApi(signal => Promise.all(
+    ['LIVE', 'CISCO_REPLAY', 'DEMO'].map(scope => endpoints.netwatchSessions(scope, signal))
+  ).then(groups => groups.flat()), [], 15000);
   const runs = useApi(signal => authorized ? endpoints.agentRuns(signal) : Promise.resolve([] as AgentRun[]), [authorized]);
   const [filter, setFilter] = useState('ALL');
   const [preview, setPreview] = useState('');

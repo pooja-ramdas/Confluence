@@ -635,7 +635,8 @@ def download_html_report(session_id: str, operator: bool = Depends(has_ingest_ac
         anomalies=anomalies,
         investigation=inv
     )
-    return HTMLResponse(content=html)
+    safe_id = "".join(char for char in session_id if char.isalnum() or char in "._-")[:100] or "session"
+    return HTMLResponse(content=html, headers={"Content-Disposition": f'attachment; filename="netwatch-{safe_id}.html"'})
 
 @app.get("/api/v2/reports/{session_id}/pdf", tags=["Reports"])
 def download_pdf_report(session_id: str, operator: bool = Depends(has_ingest_access)):

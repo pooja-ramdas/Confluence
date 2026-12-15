@@ -160,6 +160,7 @@ def test_v2_reports_html_and_pdf():
     html_resp = client.get(f"/api/v2/reports/{sid}/html", headers=AUTH)
     assert html_resp.status_code == 200
     assert "text/html" in html_resp.headers["content-type"]
+    assert html_resp.headers["content-disposition"] == f'attachment; filename="netwatch-{sid}.html"'
     assert "Confluence Telemetry Report" in html_resp.text
 
     pdf_resp = client.get(f"/api/v2/reports/{sid}/pdf", headers=AUTH)

@@ -4,6 +4,10 @@
   "installCommand": "npm --prefix dashboard/frontend ci",
   "buildCommand": "npm --prefix dashboard/frontend run build",
   "outputDirectory": "dashboard/frontend/dist",
+  "headers": [
+    { "source": "/recorded-data/manifest.json", "headers": [{ "key": "Cache-Control", "value": "public, max-age=60, stale-while-revalidate=300" }] },
+    { "source": "/recorded-data/data/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Confluence Telemetry Report — CallTrace-C (public-demo-trace-normal)</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 40px; color: #1e293b; background: #f8fafc; }
+  .container { max-width: 1000px; margin: 0 auto; background: #ffffff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+  h1 { color: #0f172a; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; }
+  h2 { color: #1e293b; margin-top: 28px; border-bottom: 1px solid #cbd5e1; padding-bottom: 8px; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .badge-CRITICAL { background: #fee2e2; color: #991b1b; }
+  .badge-HIGH { background: #ffedd5; color: #9a3412; }
+  .badge-MEDIUM { background: #fef9c3; color: #854d0e; }
+  .badge-LOW { background: #dcfce7; color: #166534; }
+  .meta-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; background: #f1f5f9; padding: 16px; border-radius: 6px; margin: 20px 0; }
+  .meta-item strong { display: block; font-size: 12px; color: #64748b; text-transform: uppercase; }
+  .meta-item span { font-size: 15px; font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+  th { background: #f8fafc; font-weight: 600; color: #475569; }
+  tr:hover { background: #f8fafc; }
+  .chart-box { text-align: center; margin: 24px 0; }
+  .chart-box img { max-width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; }
+  .box-info { background: #eff6ff; border-left: 4px solid #3b82f6; padding: 16px; border-radius: 4px; margin: 20px 0; }
+  .box-warning { background: #fefce8; border-left: 4px solid #eab308; padding: 16px; border-radius: 4px; margin: 20px 0; }
+  ul { padding-left: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Confluence Telemetry Report — CallTrace-C (public-demo-trace-normal)</h1>
+
+  <div class="meta-box">
+    <div class="meta-item"><strong>Session ID</strong><span>public-demo-trace-normal</span></div>
+    <div class="meta-item"><strong>Environment / Scope</strong><span>PUBLIC DEMO / Normal execution</span></div>
+    <div class="meta-item"><strong>Generated UTC</strong><span>2026-12-15 00:04:10 UTC</span></div>
+    <div class="meta-item"><strong>Total Records</strong><span>0</span></div>
+    <div class="meta-item"><strong>Overall Severity</strong><span class="badge badge-HIGH">HIGH</span></div>
+    <div class="meta-item"><strong>Report Type</strong><span>CallTrace-C</span></div>
+  </div>
+
+  <h2>Executive Summary</h2>
+  <div class="box-info">
+    <p><strong>Identified 1 operational fault(s) including: MEMORY_LEAK.</strong></p>
+  </div>
+
+  
+
+  
+
+  
+  <h2>CallTrace-C Function Execution Profile</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Function Name</th>
+        <th>Calls</th>
+        <th>Total Time (ms)</th>
+        <th>Avg Time (ms)</th>
+        <th>Allocated Bytes</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td><code>scenario_normal</code></td>
+        <td>1</td>
+        <td>0.032</td>
+        <td>0.032</td>
+        <td>512</td>
+      </tr>
+      
+    </tbody>
+  </table>
+  
+
+  
+  <h2>Root Cause Analysis & Recommended Remediations</h2>
+  <div class="box-warning">
+    <h3>Suspected Root Causes</h3>
+    <ul>
+      
+      <li>Tracked memory leak of 512 bytes at pointer demo-allocation-0001 allocated in demo/sample_c_app/main.c:16</li>
+      
+    </ul>
+    <h3>Actionable Remediations</h3>
+    <ul>
+      
+      <li><strong>Add corresponding free() or CT_FREE() call for pointer allocated at demo/sample_c_app/main.c:16</strong></li>
+      
+    </ul>
+    <h3>Limitations & Uncertainty</h3>
+    <p style="font-size: 13px; color: #64748b;">Deterministic offline analysis is based on programmatic rule evaluation without LLM reasoning. Uninstrumented external libraries are not covered.</p>
+  </div>
+  
+</div>
+</body>
+</html>

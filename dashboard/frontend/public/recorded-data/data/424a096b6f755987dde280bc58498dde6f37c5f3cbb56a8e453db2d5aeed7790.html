@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Confluence Telemetry Report — CallTrace-C (public-demo-trace-nested)</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 40px; color: #1e293b; background: #f8fafc; }
+  .container { max-width: 1000px; margin: 0 auto; background: #ffffff; padding: 32px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+  h1 { color: #0f172a; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; }
+  h2 { color: #1e293b; margin-top: 28px; border-bottom: 1px solid #cbd5e1; padding-bottom: 8px; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .badge-CRITICAL { background: #fee2e2; color: #991b1b; }
+  .badge-HIGH { background: #ffedd5; color: #9a3412; }
+  .badge-MEDIUM { background: #fef9c3; color: #854d0e; }
+  .badge-LOW { background: #dcfce7; color: #166534; }
+  .meta-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; background: #f1f5f9; padding: 16px; border-radius: 6px; margin: 20px 0; }
+  .meta-item strong { display: block; font-size: 12px; color: #64748b; text-transform: uppercase; }
+  .meta-item span { font-size: 15px; font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+  th { background: #f8fafc; font-weight: 600; color: #475569; }
+  tr:hover { background: #f8fafc; }
+  .chart-box { text-align: center; margin: 24px 0; }
+  .chart-box img { max-width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; }
+  .box-info { background: #eff6ff; border-left: 4px solid #3b82f6; padding: 16px; border-radius: 4px; margin: 20px 0; }
+  .box-warning { background: #fefce8; border-left: 4px solid #eab308; padding: 16px; border-radius: 4px; margin: 20px 0; }
+  ul { padding-left: 20px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Confluence Telemetry Report — CallTrace-C (public-demo-trace-nested)</h1>
+
+  <div class="meta-box">
+    <div class="meta-item"><strong>Session ID</strong><span>public-demo-trace-nested</span></div>
+    <div class="meta-item"><strong>Environment / Scope</strong><span>PUBLIC DEMO / Nested function execution</span></div>
+    <div class="meta-item"><strong>Generated UTC</strong><span>2026-12-15 00:04:06 UTC</span></div>
+    <div class="meta-item"><strong>Total Records</strong><span>0</span></div>
+    <div class="meta-item"><strong>Overall Severity</strong><span class="badge badge-LOW">LOW</span></div>
+    <div class="meta-item"><strong>Report Type</strong><span>CallTrace-C</span></div>
+  </div>
+
+  <h2>Executive Summary</h2>
+  <div class="box-info">
+    <p><strong>No verified faults or anomalies were detected in the provided diagnostic trace session public-demo-trace-nested.</strong></p>
+  </div>
+
+  
+
+  
+
+  
+  <h2>CallTrace-C Function Execution Profile</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Function Name</th>
+        <th>Calls</th>
+        <th>Total Time (ms)</th>
+        <th>Avg Time (ms)</th>
+        <th>Allocated Bytes</th>
+      </tr>
+    </thead>
+    <tbody>
+      
+      <tr>
+        <td><code>scenario_nested</code></td>
+        <td>1</td>
+        <td>0.087</td>
+        <td>0.087</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>level_a</code></td>
+        <td>1</td>
+        <td>0.063</td>
+        <td>0.063</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>level_b</code></td>
+        <td>1</td>
+        <td>0.044</td>
+        <td>0.044</td>
+        <td>0</td>
+      </tr>
+      
+      <tr>
+        <td><code>level_c</code></td>
+        <td>1</td>
+        <td>0.027</td>
+        <td>0.027</td>
+        <td>0</td>
+      </tr>
+      
+    </tbody>
+  </table>
+  
+
+  
+  <h2>Root Cause Analysis & Recommended Remediations</h2>
+  <div class="box-warning">
+    <h3>Suspected Root Causes</h3>
+    <ul>
+      
+      <li>No faults identified in the provided telemetry findings.</li>
+      
+    </ul>
+    <h3>Actionable Remediations</h3>
+    <ul>
+      
+      <li><strong>Maintain standard baseline monitoring and observability.</strong></li>
+      
+      <li><strong>Verify trace collection criteria if an unrecorded incident was suspected.</strong></li>
+      
+    </ul>
+    <h3>Limitations & Uncertainty</h3>
+    <p style="font-size: 13px; color: #64748b;">Zero deterministic faults or findings were supplied in the input dataset, limiting the scope of root-cause analysis.</p>
+  </div>
+  
+</div>
+</body>
+</html>
