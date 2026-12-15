@@ -4,6 +4,7 @@ The container build provides genuine CallTrace-C and NetWatch C binaries. Cisco
 replays are small sanitized samples prepared from the official dataset files.
 API/admin credentials are read only from the backend process environment.
 """
+import argparse
 import hashlib
 import json
 import os
@@ -375,4 +376,11 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refresh-public-artifacts", action="store_true",
+                        help="After seeding, refresh frontend snapshots from the public API (source checkout only)")
+    args = parser.parse_args()
     main()
+    if args.refresh_public_artifacts:
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "refresh_public_recorded_artifacts.py"),
+                        "--api-base", API], check=True)
