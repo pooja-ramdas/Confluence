@@ -13,10 +13,7 @@ Architecture and operating details: [architecture](docs/architecture.md) · [API
 
 ## Architecture Overview
 
-```
-
-```
-<img width="5022" height="4248" alt="Incedo drawio (2)" src="https://github.com/user-attachments/assets/24eeffaf-eac4-403f-8a67-162031e4be8d" />
+<img width="3766.5" height="3186" alt="Incedo drawio (2)" src="https://github.com/user-attachments/assets/24eeffaf-eac4-403f-8a67-162031e4be8d" />
 ---
 
 ## Local startup
